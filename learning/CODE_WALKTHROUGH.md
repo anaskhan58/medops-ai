@@ -1,0 +1,104 @@
+# Code walkthrough
+
+Read in this order. Each section uses the per-feature template:
+what · business problem · data flow · key files · why this tech · alternatives · trade-offs ·
+complexity · failure scenarios · debugging · security · scalability.
+
+---
+## Feature 1 — Authentication & RBAC (M1)
+**What:** email/password login returns a JWT; every protected route resolves the user from the
+token and checks the role.
+**Business problem:** front-desk staff, clinicians and admins need different powers; every
+action must be attributable to a person (audit).
+
+**Data flow:** `POST /auth/login` → `identity/router.login` → `service.authenticate` (DB lookup
++ bcrypt) → `security.create_access_token` → client stores token → later request →
+`deps.get_current_user` decodes token → `db.get(User, sub)` → `require_roles` → handler.
+
+**Key code**
+- `app/core/security.py` — `hash_password`, `verify_password`, `DUMMY_HASH`,
+  `create_access_token`, `decode_access_token` (pinned algorithm, required claims, `type` check).
+- `app/core/deps.py` — `get_current_user`, `require_roles(*roles)` (a *dependency factory*:
+  returns a new function closed over `roles`), aliases `AdminUser`, `OpsUser`.
+- `app/modules/identity/service.py` — `authenticate` (timing-equalised), `create_user`.
+
+**Why:** stateless JWT needs no session store; bcrypt is the standard slow hash.
+**Alternatives:** server sessions in DB/Redis (easy revocation), OAuth2/OIDC provider
+(Auth0, Keycloak — delegated identity, MFA for free), RS256 keys if other services verify tokens.
+**Trade-offs:** can't revoke a JWT early; role changes take effect on next request (we re-load
+the user from DB each request, so deactivation *is* immediate — a deliberate choice costing one
+indexed PK lookup per request).
+**Complexity:** bcrypt is intentionally ~100 ms+ per check (cost factor 12) — that's the point.
+**Failure scenarios:** wrong secret across instances → all tokens 401; clock skew → premature
+expiry; leaked secret → anyone can mint admin tokens (rotate secret, which logs everyone out).
+**Debugging:** decode a token at jwt.io-like tools *locally* (never paste real tokens online);
+check `exp`, `sub`; 401 vs 403 tells you authN vs authZ.
+**Security:** see docs/SECURITY.md. **Scalability:** stateless → any instance can verify.
+
+---
+## Feature 2 — Patients (M1)
+**What:** CRUD + search + pagination for synthetic patient admin records; MRN generated server-side.
+**Business problem:** registration desk needs to find/create patients fast and avoid duplicates.
+**Key code:** `patients/service.py` — `list_patients` (`ilike` OR-search, count via subquery,
+stable ordering incl. `id` tie-breaker), `_new_mrn` (random + collision retry),
+`update_patient` (`model_dump(exclude_unset=True)` = true PATCH semantics).
+**Alternatives:** keyset (cursor) pagination instead of offset — offset gets slow at deep pages
+(`OFFSET 100000` still scans 100k rows) and shifts if rows are inserted; full-text search
+(`tsvector`) or trigram index (`pg_trgm`) for fuzzy names.
+**Complexity:** `ilike '%x%'` can't use a B-tree index → O(n) scan; fine for thousands, not
+millions (fix: `pg_trgm` GIN index).
+**Failure scenarios:** duplicate person registered twice (no dedupe yet — future: match on
+name+DOB); MRN collision (handled by retry, unique constraint as backstop).
+**Security:** audit stores *which* fields changed, never values (PHI minimisation).
+
+---
+## Feature 3 — Scheduling (M1) ⭐ best interview material
+**What:** providers, booking with conflict detection, status state machine, availability.
+**Business problem:** double-booked clinicians and patients waste capacity and damage
+experience; staff need to see free slots instantly.
+
+**Booking algorithm (`scheduling/service.book_appointment`)**
+1. Normalise to UTC; `end = start + duration`.
+2. `_validate_slot`: future, weekday, inside clinic window.
+3. Lock provider row (`with_for_update`) → serialises concurrent bookings for that provider.
+4. Overlap query: status = scheduled AND `start_at < new_end` AND `end_at > new_start` AND
+   (same provider OR same patient). Uses `(provider_id, start_at)` / `(patient_id, start_at)` indexes.
+5. Insert, flush, publish `appointment.booked`, commit (audit row in same transaction).
+
+**Availability (`service.availability`)** — sweep line. Slots are generated in order; bookings
+come sorted and are non-overlapping, so a single pointer `i` only moves forward.
+Time **O(S + A)** after the DB sort (A log A in the DB, or O(A) via the index), space O(S).
+Naive alternative: for each slot scan all bookings = O(S·A).
+
+**State machine:** `ALLOWED_TRANSITIONS` dict; `change_status` rejects illegal moves (422) and
+emits `appointment.<status>` events.
+
+**Alternatives:** DB exclusion constraint (planned), slot-table model (pre-create every slot row,
+book = UPDATE ... WHERE free — simple locking, but rigid durations), calendar libraries (RRULE)
+for recurring schedules.
+**Failure scenarios:** race on patient-side overlap across two providers (documented gap);
+timezone misuse (blocked by `AwareDatetime` + `UTCDateTime`); clinic hours change while future
+bookings exist (no re-validation — future work).
+**Debugging:** reproduce with explicit ISO datetimes incl. `Z`; check `status` filter (cancelled
+appointments intentionally don't block).
+**Scalability:** per-provider lock means bookings for different providers never block each
+other; hot provider = serialised but that's correct behaviour.
+
+---
+## Feature 4 — Event bus & audit (M1)
+**Key code:** `core/events.py` (`DomainEvent` frozen dataclass, `EventBus.subscribe/publish`,
+wildcard `*`), `audit/handlers.py` (`write_audit_log`, `register`), wired in `main.create_app`.
+**Why sync in-transaction:** atomicity — no committed change without its audit row.
+**Alternatives:** DB triggers (DB-specific, hidden logic), outbox + worker (async, scalable),
+message broker (Kafka/RabbitMQ/Redis Streams).
+**Failure:** handler exception → whole request rolls back (safe but couples availability).
+
+---
+## Feature 5 — LLM provider abstraction (M1, used from M4)
+`llm/base.LLMProvider` (abstract `complete`, `embed`) · `llm/mock.MockLLMProvider`
+(deterministic echo; **feature-hashing embeddings**: each word hashed to one of 256 buckets with
+a ±1 sign, then L2-normalised — same words ⇒ same vector, *no* synonym understanding) ·
+`llm/ollama.OllamaProvider` (`/api/chat`, `/api/embed` via httpx, errors wrapped in
+`LLMProviderError`) · `llm/factory.get_llm_provider` (`match` on settings).
+**Why:** tests must be deterministic and free; vendors change; local models keep synthetic
+"PHI" on-machine.

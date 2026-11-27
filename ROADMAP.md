@@ -1,0 +1,35 @@
+# Roadmap — 7-day MVP sprint
+
+Principle: **thin vertical slices, each verified**. Every milestone ends with green tests,
+updated docs/learning files and a commit.
+
+## Smallest working end-to-end architecture
+```
+Next.js dashboard ──HTTP/JSON + JWT──▶ FastAPI (modular monolith) ──SQLAlchemy──▶ PostgreSQL + pgvector
+                                            │
+                                            ├── event bus ──▶ audit log / workflow rules
+                                            └── LLMProvider (mock | Ollama | hosted) ◀── agents (LangGraph)
+```
+M1 proves the API → service → DB → event slice. M2 swaps in PostgreSQL. M3 adds the UI, which
+completes the first true end-to-end path. AI features (M4–M6) plug into the same services.
+
+| # | Day | Milestone | Key deliverables | Exit criteria |
+|---|---|---|---|---|
+| 1 | 1 | **Backend foundation** ✅ | Auth/JWT/RBAC, patients, providers, appointments (conflict detection, FSM, availability), event bus + audit, LLM provider interface, seed data, 36 tests, CI file | `pytest` green, live HTTP smoke test |
+| 2 | 2 | **Postgres + infra** | docker-compose (Postgres 16 + pgvector), Alembic migrations, psycopg driver, tests run against Postgres, dashboard summary endpoint, CI green on GitHub | Same tests pass on SQLite *and* Postgres |
+| 3 | 3 | **Admin dashboard** | Next.js + TS + Tailwind: login, KPI cards, patient list/search, appointment list + booking form using availability | Manual walkthrough + component/API tests |
+| 4 | 4 | **RAG admin assistant** | Synthetic policy docs, chunker, embeddings in pgvector, top-k retrieval, cited answers, refusal guardrail for clinical questions, eval set | Retrieval eval (hit@k) on synthetic Q/A set, guardrail tests |
+| 5 | 5 | **Multi-agent orchestration** | LangGraph supervisor → scheduling agent (tools: availability/book with human confirmation), knowledge agent (RAG), analytics agent (NL → whitelisted query templates) | Deterministic agent tests with mock LLM; optional Ollama run |
+| 6 | 6 | **Docs intelligence + automation** | Upload referral/insurance text → Pydantic-validated extraction; workflow rules on events (no-show → follow-up task, document → review task); task inbox | Extraction + rule tests |
+| 7 | 7 | **Hardening + presentation** | Dockerfiles, deployment guide, security review, rate limiting, presentation set, resume bullets from verified features | Full suite green, docs complete |
+
+## Deliberately out of scope (MVP)
+Real EHR integration (FHIR/HL7), real PHI, clinical decision support, multi-tenant SaaS,
+microservices, Kubernetes. Each is listed under *future work* in PROJECT_MASTERY.md.
+
+## Known blockers / environment notes
+- Docker Desktop is installed but its daemon was not running on Day 1 → Postgres work in M2
+  needs Docker started (or credentials for the native PostgreSQL 18 service, which we will not
+  guess).
+- Redis is not installed. It will only be added if a milestone needs it (background job queue,
+  rate limiting across instances); until then in-process / DB-backed alternatives are used.

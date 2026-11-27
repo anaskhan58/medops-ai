@@ -1,0 +1,57 @@
+# API reference (v1)
+
+Base path `/api/v1`. Interactive docs: `GET /docs` (Swagger UI), schema: `GET /openapi.json`.
+Auth: `Authorization: Bearer <access_token>` from `/auth/login`.
+Errors: JSON `{"detail": ...}`. 401 unauthenticated · 403 wrong role · 404 not found ·
+409 conflict · 422 validation or business-rule violation.
+
+Roles: **A** = admin, **S** = staff, **P** = provider.
+
+## Ops
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/health` | none | `{"status":"ok","database":"sqlite"}` after `SELECT 1` |
+
+## Auth & users
+| Method | Path | Roles | Body / params | Returns |
+|---|---|---|---|---|
+| POST | `/auth/login` | public | `{email, password}` | `{access_token, token_type, expires_in, user}` |
+| GET | `/auth/me` | any | — | `UserOut` |
+| GET | `/users` | A | — | `UserOut[]` |
+| POST | `/users` | A | `{email, full_name, password(8-64), role}` | 201 `UserOut`; 409 duplicate email |
+
+## Patients
+| Method | Path | Roles | Notes |
+|---|---|---|---|
+| GET | `/patients?q=&limit=20&offset=0` | A S P | `q` matches first/last name or MRN (case-insensitive). Returns `{items,total,limit,offset}` |
+| POST | `/patients` | A S | `{first_name, last_name, date_of_birth, phone?, email?}`; MRN generated server-side; DOB not in future |
+| GET | `/patients/{id}` | A S P | 404 if unknown |
+| PATCH | `/patients/{id}` | A S | partial update; only sent fields change |
+
+## Scheduling
+| Method | Path | Roles | Notes |
+|---|---|---|---|
+| GET | `/providers` | A S P | active providers |
+| POST | `/providers` | A | `{full_name, specialty, department}` |
+| GET | `/providers/{id}/availability?date=YYYY-MM-DD&slot_minutes=30` | A S P | free slots inside clinic hours (09:00–17:00 UTC, Mon–Fri), future only |
+| GET | `/appointments?provider_id=&patient_id=&status=&start_from=&start_to=&limit=&offset=` | A S P | ordered by `start_at`; datetimes must include timezone |
+| POST | `/appointments` | A S | `{patient_id, provider_id, start_at (tz-aware), duration_minutes 10-120, visit_type, notes?}` → 201; 409 provider/patient overlap; 422 past / weekend / outside hours / naive datetime |
+| GET | `/appointments/{id}` | A S P | |
+| PATCH | `/appointments/{id}/status` | A S | `{status}`; allowed only `scheduled → completed | cancelled | no_show` else 422 |
+
+## Audit
+| Method | Path | Roles | Notes |
+|---|---|---|---|
+| GET | `/audit-logs?action=&limit=50` | A | newest first; `detail` holds ids / field names only |
+
+## Example
+```http
+POST /api/v1/appointments
+Authorization: Bearer eyJ...
+Content-Type: application/json
+
+{"patient_id":"6f1c...","provider_id":"a2b9...","start_at":"2026-12-18T09:00:00Z",
+ "duration_minutes":30,"visit_type":"consultation"}
+```
+`201` → `{"id":"...","status":"scheduled","start_at":"2026-12-18T09:00:00Z",
+"end_at":"2026-12-18T09:30:00Z","patient":{...},"provider":{...}, ...}`

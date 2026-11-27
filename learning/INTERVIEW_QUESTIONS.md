@@ -1,0 +1,54 @@
+# Interview question bank (based on implemented code)
+
+Answer from the code, then compare with the hint. Files referenced are under `backend/app/`.
+
+## Beginner
+1. Walk me through what happens when `POST /api/v1/auth/login` is called.
+   *Hint:* router → `authenticate` → bcrypt → JWT → `TokenResponse` (no hash returned).
+2. What is the difference between 401 and 403? Show where each is raised.
+   *Hint:* `deps._unauthorized` vs `require_roles`.
+3. Why are passwords hashed and not encrypted?
+4. What does Pydantic do in this project? Give two validation examples.
+5. What is a foreign key? Which tables have them and what does `ON DELETE RESTRICT` do?
+6. How do you run the tests, and how is each test isolated from the others?
+7. What is an MRN and how do we generate a unique one?
+
+## Intermediate
+1. How is double-booking prevented? Write the overlap SQL condition.
+2. Why does `[10:00,10:30)` not conflict with `[10:30,11:00)`? Which test proves it?
+3. Explain the availability algorithm and its time complexity. Why not O(S·A)?
+4. What is `Depends` and how does `require_roles(Role.ADMIN)` work? (closure / factory)
+5. Why do services raise `ConflictError` instead of `HTTPException`?
+6. What does `flush` do vs `commit`? Why flush before publishing an event?
+7. How does PATCH avoid overwriting fields the client didn't send?
+8. Why are all datetimes timezone-aware? What breaks if one is naive?
+9. Explain the appointment state machine. How would you add `checked_in`?
+10. What is the N+1 problem and how does this code avoid it on the appointments list?
+11. Why use a mock LLM provider? What can't it test?
+
+## Advanced
+1. Two staff members book the same provider at the same time. Walk through what happens on
+   SQLite vs PostgreSQL. Is the patient-side check also race-free? (*No — explain.*)
+2. Design a database-level guarantee against overlaps. (exclusion constraint, `btree_gist`,
+   partial `WHERE status='scheduled'`)
+3. JWTs can't be revoked. A staff laptop is stolen — what do you do today, and what would you
+   build? (deactivate user → immediate because we reload user; long-term refresh tokens + denylist)
+4. The audit handler runs inside the request transaction. List pros/cons and design the
+   outbox alternative with exactly-once *effects*.
+5. Offset pagination on 10M patients — what breaks, what do you change?
+6. `ilike '%okafor%'` on 10M rows — how do you make search fast? (`pg_trgm` GIN, full-text)
+7. How would you support clinics in multiple timezones with DST?
+8. How would you test the concurrency guarantee automatically?
+
+## CTO-level
+1. Why a modular monolith? What signals would make you split out a service, and which first?
+2. This handles synthetic data. What would it take to process real PHI (HIPAA/GDPR/DPDP)?
+   (BAA with vendors, encryption at rest/in transit, access logging, data residency, minimum
+   necessary, breach process, no PHI to third-party LLMs without agreements)
+3. How do you prevent an AI agent from booking or revealing data a user isn't allowed to?
+   (agents call the same RBAC'd services as the human; human confirmation for writes)
+4. What are the cost and reliability risks of LLM features and how does the architecture
+   contain them? (provider abstraction, mock, local models, timeouts, fallbacks)
+5. What would you monitor in production for this system? (booking 409 rate, p95 latency,
+   auth failures, LLM latency/errors/cost, audit volume)
+6. If you had two more weeks, what would you build first and why?
