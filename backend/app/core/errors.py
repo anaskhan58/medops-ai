@@ -13,6 +13,12 @@ class NotFoundError(DomainError):
     status_code = 404
 
 
+class PermissionDeniedError(DomainError):
+    """Authenticated, but this role may not perform the action."""
+
+    status_code = 403
+
+
 class ConflictError(DomainError):
     status_code = 409
 

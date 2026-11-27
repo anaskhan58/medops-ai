@@ -56,9 +56,22 @@ Residual risks: rule-based guardrails can be paraphrased around; a small model c
 misparaphrase a passage (observed once); no rate limit on `/assistant/ask` (each call can cost
 10–30 s of local compute) — add per-user limits before multi-user use.
 
-## AI-specific threats (M5–M6, planned)
-- **Data exfiltration through the analytics agent** → no free-form SQL; only the analytics
-  query functions.
-- **Agent write actions** → same RBAC'd services as humans; human confirmation for bookings.
-- **Prompt injection via uploaded documents (M6)** → extracted text treated as data;
-  uploads never become knowledge-base sources without admin review.
+## Agent controls (M5, implemented)
+| Threat | Control | Evidence |
+|---|---|---|
+| Agent takes an unwanted action | agents only create proposals; a human confirms; confirmation re-runs every booking rule | tests: nothing booked before confirm; slot taken meanwhile → `failed` |
+| Double execution | proposal row lock + single transaction | PostgreSQL two-thread test |
+| Acting on someone else's behalf | proposals bound to creator; others get 404 (existence not revealed); clinician role 403 | tests |
+| Stale approvals | 15-minute expiry checked at confirm time | test |
+| LLM output trusted blindly | JSON-schema decoding + Pydantic validation; invalid output ignored; values re-parsed/resolved by code | test with schema-invalid output |
+| Data exfiltration via analytics | only fixed metric functions; LLM picks from an enum | code + tests |
+| Medical advice via agents | same input guardrail runs first in the graph | test: refused with 0 model calls |
+| PHI in logs | `agent.run` audit has intent/route/status/model-call count only | test |
+
+Residual: no rate limiting on `/agents/chat` (each LLM call costs seconds of local compute);
+proposals are confirmable by the creator only within 15 minutes but there is no second-person
+approval for sensitive actions.
+
+## AI-specific threats (M6, planned)
+- **Prompt injection via uploaded documents** → extracted text treated as data; uploads never
+  become knowledge-base sources without admin review.

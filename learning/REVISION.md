@@ -97,5 +97,25 @@ Cover the right column, answer aloud, then check. Add a ✔ each day you get it 
 | Why no LangChain? | explicit, testable pipeline; nothing hidden |
 | What's never audited? | question and answer text |
 
+## M5 one-liners
+| Prompt | Answer |
+|---|---|
+| Our graph | guard → route → scheduling / analytics / knowledge / unsupported |
+| How are DB session and user passed to nodes? | LangGraph `Runtime[AgentContext]` (context, not state) |
+| What does the trace reducer do? | `operator.add` appends each node's steps |
+| When is the LLM called? | only when rules can't route or can't find a needed field |
+| Why not native tool-calling? | unreliable on llama3.2; JSON-schema decoding is reliable |
+| Why required-but-nullable fields? | optional keys were silently omitted by the model |
+| What does the LLM return for a booking? | raw phrases; code parses dates/times and resolves ids |
+| Does an agent ever book? | no — it creates a proposal; a human confirms |
+| Why a proposals table instead of `interrupt()`? | durable, auditable, no checkpointer, resume = run a service |
+| What makes confirm safe twice? | row lock + status check → second confirm 409 |
+| Why `book_appointment(commit=False)`? | booking + proposal status in one transaction |
+| Slot taken between propose and confirm? | booking rules refuse → proposal `failed`, 409 |
+| Routing accuracy | rules 24/27; + llama3.2 25/27 |
+| Extraction with fallback | patient 6/6, clinician 6/6 (rules: 3/6, 4/6) |
+| Why misroutes are acceptable | no side effects without human confirmation |
+| Fuzzy surname cutoff and why | 0.6 — "rau"/"rao" scores 0.667 |
+
 ## Spaced-repetition schedule
 Day 1 learn → Day 2 → Day 4 → Day 7 → Day 14. Re-test only the rows you missed.

@@ -4,6 +4,83 @@
  */
 
 export interface paths {
+    "/api/v1/agents/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chat
+         * @description Route a staff message to the scheduling, analytics or knowledge agent.
+         *
+         *     Bookings are never made here: the scheduling agent returns a *proposal* that must be
+         *     confirmed with POST /agents/proposals/{id}/confirm.
+         */
+        post: operations["chat_api_v1_agents_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposals */
+        get: operations["list_proposals_api_v1_agents_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/proposals/{proposal_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm
+         * @description Human approval: books via the normal scheduling service (all rules re-checked).
+         */
+        post: operations["confirm_api_v1_agents_proposals__proposal_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/proposals/{proposal_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject */
+        post: operations["reject_api_v1_agents_proposals__proposal_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/appointments": {
         parameters: {
             query?: never;
@@ -296,6 +373,54 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentRequest */
+        AgentRequest: {
+            /** Message */
+            message: string;
+        };
+        /** AgentResponse */
+        AgentResponse: {
+            /**
+             * Intent
+             * @enum {string}
+             */
+            intent: "book" | "availability" | "analytics" | "knowledge" | "unsupported" | "refused";
+            /** Latency Ms */
+            latency_ms: number;
+            /** Llm Calls */
+            llm_calls: number;
+            /**
+             * Options
+             * @default []
+             */
+            options: components["schemas"]["Option"][];
+            proposal?: components["schemas"]["ProposalOut"] | null;
+            /** Reply */
+            reply: string;
+            /**
+             * Route Source
+             * @enum {string}
+             */
+            route_source: "guardrail" | "rules" | "llm" | "default";
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Sources
+             * @default []
+             */
+            sources: components["schemas"]["Source"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "answered" | "needs_confirmation" | "needs_clarification" | "refused" | "no_answer";
+            table?: components["schemas"]["DataTable"] | null;
+            /** Trace */
+            trace: components["schemas"]["TraceStep"][];
+        };
         /** AppointmentCreate */
         AppointmentCreate: {
             /**
@@ -469,6 +594,13 @@ export interface components {
             /** Upcoming 7D */
             upcoming_7d: components["schemas"]["DailyCount"][];
         };
+        /** DataTable */
+        DataTable: {
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows: string[][];
+        };
         /** DocumentOut */
         DocumentOut: {
             /** Chunk Count */
@@ -519,6 +651,16 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * Option
+         * @description A suggested follow-up the UI can send as the next message with one click.
+         */
+        Option: {
+            /** Label */
+            label: string;
+            /** Message */
+            message: string;
         };
         /** OutcomeRates */
         OutcomeRates: {
@@ -617,6 +759,33 @@ export interface components {
             /** Phone */
             phone?: string | null;
         };
+        /** ProposalOut */
+        ProposalOut: {
+            /** Appointment Id */
+            appointment_id: string | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            status: components["schemas"]["ProposalStatus"];
+            /** Summary */
+            summary: string;
+        };
+        /**
+         * ProposalStatus
+         * @enum {string}
+         */
+        ProposalStatus: "pending" | "confirmed" | "rejected" | "expired" | "failed";
         /** ProviderCreate */
         ProviderCreate: {
             /** Department */
@@ -729,6 +898,15 @@ export interface components {
             token_type: string;
             user: components["schemas"]["UserOut"];
         };
+        /** TraceStep */
+        TraceStep: {
+            /** Detail */
+            detail: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Node */
+            node: string;
+        };
         /** UserCreate */
         UserCreate: {
             /**
@@ -791,6 +969,132 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    chat_api_v1_agents_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposals_api_v1_agents_proposals_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ProposalStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_api_v1_agents_proposals__proposal_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_api_v1_agents_proposals__proposal_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_appointments_api_v1_appointments_get: {
         parameters: {
             query?: {

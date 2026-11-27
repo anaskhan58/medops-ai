@@ -8,8 +8,9 @@ dashboard.
 > provide diagnosis or treatment recommendations.
 
 ## Status
-Milestones 1–4 of 7 complete — backend on PostgreSQL, admin console, and a RAG admin
-assistant. See [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md) for what is verified.
+Milestones 1–5 of 7 complete — backend on PostgreSQL, admin console, RAG admin assistant and a
+LangGraph multi-agent operations agent with human-confirmed bookings. See
+[ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md) for what is verified.
 
 | Capability | Status |
 |---|---|
@@ -27,7 +28,9 @@ assistant. See [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md) for what 
 | Generated TypeScript API types + CI contract-drift check | ✅ M3 |
 | RAG admin assistant: pgvector + HNSW, cited answers, clinical/emergency refusal, eval set | ✅ M4 |
 | Local LLMs via Ollama (`llama3.2`, `nomic-embed-text`) or offline mock | ✅ M4 |
-| LangGraph multi-agent orchestration | ⏳ M5 |
+| LangGraph multi-agent orchestration: supervisor → scheduling / analytics / knowledge agents | ✅ M5 |
+| Human-in-the-loop bookings (agent proposals, confirm/reject, atomic + locked) | ✅ M5 |
+| Rules-first language understanding with schema-constrained LLM fallback | ✅ M5 |
 | Document intelligence + workflow automation | ⏳ M6 |
 
 ## Quick start
@@ -65,6 +68,7 @@ uv run pytest --cov=app                         # full suite incl. concurrency t
 cd ..\frontend ; npm test ; npm run lint ; npm run typecheck ; npm run build
 ```
 Assistant quality report: `uv run python scripts/eval_rag.py --provider mock` (or `ollama --answers`).
+Agent router/extraction report: `uv run python scripts/eval_agents.py` (or `--provider ollama`).
 
 > Windows note: if the repo sits under a very long path, compiled packages fail to load
 > (MAX_PATH). Set `$env:UV_PROJECT_ENVIRONMENT = "$HOME\.venvs\medops-ai"` first. See

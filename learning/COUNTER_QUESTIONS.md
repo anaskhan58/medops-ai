@@ -148,6 +148,39 @@ It's the local default for a demo on a laptop, and I documented the slip. Citati
 verify every answer against the source text, which the UI shows. For real use I'd evaluate a
 larger model and add faithfulness checks before trusting it unsupervised.
 
+## Agents (M5)
+> "That's mostly regex with an LLM sprinkled on top. Is it really an agent system?"
+
+It's a deliberate hybrid. Rules handle the clear cases with zero model calls in milliseconds;
+the LLM handles the long tail — I measured it lifting patient extraction from 3/6 to 6/6.
+LangGraph orchestrates a supervisor and three specialists with clear boundaries. Calling a
+3B model for every step would make each request 20+ seconds and less predictable, for no gain
+on the cases rules already get right.
+
+> "Why not let the agent call the booking tool directly?"
+
+Because a wrong booking in a clinic has real cost and small models make mistakes. The agent
+prepares a proposal with a plain-language summary; a person confirms; the same booking service
+as the UI runs with all locks and constraints. Autonomy can be increased later for low-risk
+actions with evidence from logs.
+
+> "Why not use LangGraph's built-in interrupt for human approval?"
+
+That needs a checkpointer to persist and resume the graph. Here, resuming means "call the
+booking service", so a proposals table is simpler, survives restarts, is queryable for audit,
+and doesn't tie the business process to the agent framework.
+
+> "Your LLM router got 25/27 — worse than you'd hope."
+
+Yes, and both prompt variants are documented with their misses. Rules route the meaningful
+requests; the model is only asked when rules aren't sure, and every misroute is harmless because
+nothing changes without confirmation. A trained classifier or a larger model is the upgrade.
+
+> "Fuzzy matching at 0.6 could pick the wrong doctor."
+
+It could suggest one — but the full name is in the proposal the human confirms, and multiple
+close matches produce a question rather than a guess.
+
 ## Row lock vs exclusion constraint (original M1 answer)
 > "Why lock the provider row instead of a DB constraint?"
 

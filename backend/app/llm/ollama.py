@@ -1,3 +1,5 @@
+import json
+
 import httpx
 
 from app.llm.base import ChatMessage, LLMProvider, LLMProviderError
@@ -33,6 +35,29 @@ class OllamaProvider(LLMProvider):
             return data["message"]["content"]
         except (KeyError, TypeError) as exc:
             raise LLMProviderError(f"unexpected Ollama chat response: {data!r:.200}") from exc
+
+    @property
+    def supports_structured_output(self) -> bool:
+        return True
+
+    def complete_json(self, messages: list[ChatMessage], schema: dict) -> dict:
+        """Ollama `format=<JSON schema>`: decoding is constrained to the schema, which is far
+        more reliable with small models than native tool-calling."""
+        body = {
+            "model": self.model,
+            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "stream": False,
+            "format": schema,
+            "options": {"temperature": 0},
+        }
+        data = self._post("/api/chat", body)
+        try:
+            parsed = json.loads(data["message"]["content"])
+        except (KeyError, TypeError, json.JSONDecodeError) as exc:
+            raise LLMProviderError(f"Ollama returned invalid JSON: {data!r:.200}") from exc
+        if not isinstance(parsed, dict):
+            raise LLMProviderError("Ollama returned JSON that is not an object")
+        return parsed
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         data = self._post("/api/embed", {"model": self.embed_model, "input": texts})

@@ -77,6 +77,34 @@ The frontend's TypeScript types are generated from this API's OpenAPI document:
 - `grounded: false` on an `answered` response = the model cited nothing valid; show with a warning.
 - `[n]` values in `answer` always refer to an entry in `sources` (invalid ones are stripped).
 
+## Operations agent (M5)
+| Method | Path | Roles | Description |
+|---|---|---|---|
+| POST | `/agents/chat` | A S P | `{message (2–500)}` → `AgentResponse`. Never books; booking requests return a pending proposal |
+| GET | `/agents/proposals?status=pending` | A S P | your 20 most recent proposals |
+| POST | `/agents/proposals/{id}/confirm` | A S (owner or admin) | books via the scheduling service; 404 not yours/unknown, 403 clinician role, 409 already decided / slot taken (→ `failed`), 422 expired |
+| POST | `/agents/proposals/{id}/reject` | owner or admin | 409 if already decided |
+
+`AgentResponse`:
+```json
+{
+  "run_id": "uuid",
+  "intent": "book | availability | analytics | knowledge | unsupported | refused",
+  "route_source": "guardrail | rules | llm | default",
+  "status": "answered | needs_confirmation | needs_clarification | refused | no_answer",
+  "reply": "Ready to book: Book Omar Okafor (MRN-00000060) with Dr. Anika Rao on Fri 11 Dec 10:30–11:00 UTC (consultation). Please confirm.",
+  "proposal": {"id": "uuid", "kind": "book_appointment", "summary": "…", "status": "pending",
+               "expires_at": "…", "appointment_id": null, "error": null},
+  "options": [{"label": "Book 10:30", "message": "Book MRN-00000060 with Dr. Anika Rao on 2026-12-11 at 10:30 for 30 minutes (consultation)"}],
+  "table": {"columns": ["Metric", "Value"], "rows": [["No-show rate", "10.9%"]]},
+  "sources": [],
+  "trace": [{"node": "route", "detail": "book (by rules)", "duration_ms": 1}],
+  "llm_calls": 0,
+  "latency_ms": 32
+}
+```
+`options[].message` is a canonical, rule-parsable request: the UI sends it as the next message.
+
 ## Audit
 | Method | Path | Roles | Notes |
 |---|---|---|---|

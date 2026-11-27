@@ -23,6 +23,7 @@ backend/app
 │   ├── analytics/        read-only metric "query templates" + /dashboard/summary
 │   ├── knowledge/        policy documents, chunking, embeddings, vector search
 │   ├── assistant/        guardrails, grounded prompting, citations, evaluation
+│   ├── agents/           LangGraph graph, rules NLU, scheduling/analytics agents, proposals
 │   └── audit/            audit log (event subscriber) + admin read API
 ├── llm/                  LLMProvider strategy: mock | ollama
 ├── models.py             imports all models (metadata registry)
@@ -103,21 +104,41 @@ Key files: `app/core/vector.py`, `app/modules/knowledge/{chunking,service,models
 `app/modules/assistant/{guardrails,prompts,service,evaluation,router}.py`,
 `app/llm/{base,mock,ollama,factory}.py`, `scripts/{ingest_knowledge,eval_rag}.py`.
 
-## 4. AI layer (planned shape)
+## 4. Multi-agent operations agent (implemented, M5)
 ```mermaid
-flowchart LR
-    UI[Dashboard chat] --> API[/agents endpoint/]
-    API --> SUP[LangGraph supervisor]
-    SUP --> SCH[Scheduling agent<br/>tools: availability, book*]
-    SUP --> KB[Knowledge agent<br/>RAG over pgvector]
-    SUP --> AN[Analytics agent<br/>whitelisted query templates]
-    SCH & KB & AN --> LLM[(LLMProvider<br/>mock / Ollama / hosted)]
-    SCH --> SVC[scheduling.service]
-    KB --> VEC[(pgvector chunks)]
-    AN --> RO[(read-only views)]
+flowchart TD
+    M[Staff message] --> G{guard<br/>clinical / emergency?}
+    G -- yes --> X[Refusal · 0 model calls]
+    G -- no --> R{route<br/>rules first}
+    R -- unsure --> RL[LLM RouteChoice<br/>JSON schema] --> R2{intent}
+    R -- sure --> R2
+    R2 -- book / availability --> S[Scheduling agent]
+    R2 -- analytics --> A[Analytics agent]
+    R2 -- knowledge --> K[Knowledge agent = M4 RAG]
+    R2 -- unsupported --> U[Capabilities message]
+    S --> SX[rules parse → LLM fills missing phrases →<br/>code resolves clinician, patient, date, time]
+    SX --> SC{slot_problem?}
+    SC -- problem / ambiguity --> O[Clarification + one-click options]
+    SC -- ok --> P[(agent_proposals: pending, 15 min)]
+    P --> H[Human clicks Confirm]
+    H --> B[confirm_proposal: lock row →<br/>book_appointment commit=False →<br/>proposal confirmed · one transaction]
+    A --> F[Fixed metric functions<br/>status_counts, outcome_rates, utilization…]
 ```
-`*` write tools require human confirmation. Agents call the **same services** as the REST API,
-so business rules (conflicts, RBAC) are enforced once.
+Principles:
+- **Deterministic first, LLM for the long tail, code validates everything.** Rules handle the
+  clear cases in milliseconds; the LLM (JSON-schema constrained) only extracts raw phrases or
+  picks from an enum; dates are parsed and entities resolved by code.
+- **Agents never mutate business data.** The only write is a proposal row; a human confirms;
+  the normal booking service runs with every rule, lock and DB constraint.
+- **Same services as the UI**: availability, slot checks, booking, metrics and RAG are the
+  existing functions — rules are enforced once.
+- **Observable**: every response carries the route source, a per-node trace with timings,
+  and the number of model calls; the audit log records the same metadata (no message text).
+
+LangGraph usage: `StateGraph(AgentState, context_schema=AgentContext)`; nodes receive
+`runtime: Runtime[AgentContext]` (DB session, counting LLM, user, clock); `trace` uses an
+`operator.add` reducer; conditional edges after `guard` and `route`. No checkpointer is needed
+because human-in-the-loop state lives in our own `agent_proposals` table (DD-028).
 
 ## 5. Infrastructure
 ```mermaid

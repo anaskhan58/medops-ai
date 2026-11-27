@@ -111,6 +111,27 @@ Answer from the code, then compare with the hint. Files referenced are under `ba
 14. You switch from nomic (768-d) to an embedding model with 1024 dimensions. List every change.
 15. Generated answers take 10–30 s. How do you improve perceived and actual latency?
 
+## Milestone 5 additions (agents)
+**Beginner**
+1. What does the operations agent do, and what does it never do on its own?
+2. What is LangGraph? Name the nodes in your graph.
+3. What happens after the agent says "Ready to book … Please confirm"?
+
+**Intermediate**
+4. Walk through "Book Maya Okafor with Dr Rao tomorrow at 2pm" end to end. How many model calls?
+5. Why rules first? When exactly is the LLM called?
+6. How do one-click options work, and why are their messages written in a canonical format?
+7. How does the agent resolve "the skin doctor" or a typo like "Dr Rau"?
+8. How do you test agent behaviour deterministically?
+
+**Advanced**
+9. Two people confirm the same proposal at the same moment. Walk through both transactions.
+10. Why did structured output omit fields, and how did you prove the cause?
+11. Why not LangGraph `interrupt()` + a checkpointer for the confirmation step?
+12. The LLM routed "tell me a joke" to analytics. Is that a bug? What would you change at scale?
+13. How would you add conversation memory ("move it to 3pm instead")?
+14. How would you let agents cancel or reschedule appointments safely?
+
 ## CTO-level
 1. Why a modular monolith? What signals would make you split out a service, and which first?
 2. This handles synthetic data. What would it take to process real PHI (HIPAA/GDPR/DPDP)?

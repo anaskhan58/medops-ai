@@ -19,7 +19,8 @@
 | Embeddings | `nomic-embed-text` via Ollama (768-d); offline lexical mock for tests | free, local, good quality for size | OpenAI/Cohere embeddings (paid, data leaves machine) |
 | Generation | `llama3.2` (3B) via Ollama, temperature 0; mock extractive answerer | local + free; enough for short grounded answers | larger hosted models (better faithfulness, cost + data-sharing) |
 | RAG framework | none — ~300 lines of explicit code | every step visible/testable for interviews; no hidden prompts | LangChain/LlamaIndex (faster to start, more abstraction) |
-| Agents | LangGraph (M5) | explicit state graph, checkpoints, human-in-loop | plain loops, CrewAI (less control) |
+| Agents | LangGraph 1.2.24 (`StateGraph`, `Runtime` context injection, conditional edges) | explicit, inspectable control flow; typed state; easy to extend with nodes | plain Python dispatch (fine at this size, less structure), CrewAI/AutoGen (more autonomy, less control), LangGraph prebuilt ReAct agent (relies on native tool-calling, unreliable with llama3.2) |
+| LLM structured output | Ollama `format=<JSON schema>` (constrained decoding) + Pydantic validation | reliable JSON from a 3B model; schema = contract | native tool-calling (unreliable on small models), regex over free text |
 | Frontend framework | Next.js 16.4.6 (App Router, Turbopack, Cache Components) | server components + server actions make a backend-for-frontend natural; streaming | Vite SPA (token would live in the browser; more client code), Streamlit (not a real product UI) |
 | UI runtime | React 19.3 | `useActionState` for form state/pending without extra libraries | — |
 | Language (web) | TypeScript 5 (strict) | catches API-shape mistakes at compile time | JavaScript |

@@ -130,6 +130,40 @@ faithfulness scoring is future work.
 `assistant.asked` records status, grounded, source count, top score and model — not the
 question or answer, which may contain patient details typed by staff.
 
+## DD-027 Deterministic first, LLM for the long tail
+Rules handle clear requests instantly (24/27 routing, 6/6 dates and times on the eval set, 0
+model calls); the LLM is called only for fields/intents the rules could not determine
+(observed: 1 call, ~20 s on this laptop). Reasons: a 3B local model is slow and imperfect; rules
+are testable and free. Cost: rules need maintenance and miss phrasing they don't know — which
+is exactly what the fallback covers (patient 3/6 → 6/6).
+
+## DD-028 Human-in-the-loop via a proposals table, not LangGraph interrupts
+LangGraph `interrupt()` needs a checkpointer (persisted graph state) and resumes the graph.
+Here the "resume" is just "run the booking service", so a `agent_proposals` row is simpler,
+durable across restarts, queryable, auditable, and independent of the agent framework. The
+graph stays stateless per request.
+
+## DD-029 Required-but-nullable structured-output schemas
+Observed: with optional fields, Ollama's constrained decoding let llama3.2 omit keys
+(`clinician` never returned; `patient` dropped after an unrelated call). Making every key
+required (value may be null) forces an explicit decision per field: 5/5 identical outputs.
+
+## DD-030 The LLM extracts phrases; code produces values
+The model returns "next Tuesday", "2pm", "the skin doctor"; `parse_date`, `parse_time` and the
+resolvers turn those into dates, times and database ids. A model can't invent an impossible
+date, a non-existent clinician, or skip a validation rule.
+
+## DD-031 Atomic, locked confirmation
+`confirm_proposal`: `SELECT … FOR UPDATE` on the proposal → status/expiry/ownership checks →
+`book_appointment(commit=False)` → proposal `confirmed` → one commit. Two simultaneous confirms:
+exactly one books (tested on PostgreSQL). The DB overlap constraint would stop a second
+appointment anyway; the lock keeps the proposal's own status correct.
+
+## DD-032 Small-model routing is advisory and side-effect-free
+llama3.2 misroutes chit-chat (e.g. "tell me a joke" → analytics). Accepted because no route can
+change data without human confirmation, and rules route the meaningful requests. A larger model
+or a trained classifier would be the upgrade path.
+
 ## DD-014 Local DB on 127.0.0.1:5433
 - 5433 avoids the natively installed PostgreSQL on 5432; binding to 127.0.0.1 keeps the dev DB
   off the network. URLs use `127.0.0.1`, not `localhost` (IPv6 `::1` stalled — MISTAKES M-006),

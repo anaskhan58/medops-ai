@@ -15,7 +15,7 @@ claims). Target: 20 min talk + 10 min Q&A.
 | 8 | 2 | Data & infra | Compose Postgres 17 + pgvector; Alembic as release step; drift test; exclusion constraints; negative-control table (5/5 vs 1/1); dashboard query templates | ✅ |
 | 9 | 2 | Dashboard demo | Live: login → KPIs → book → **two tabs, same slot → 409 + refreshed slots** → cancel; BFF diagram (ARCHITECTURE §6) | ✅ |
 | 10 | 2 | RAG assistant | Pipeline diagram (ARCHITECTURE §4a), eval table mock vs nomic, threshold sweep, live: policy question with citations → medical question refused in 0 ms → out-of-scope "no answer"; the llama paraphrase slip | ✅ |
-| 11 | 2 | Multi-agent | LangGraph supervisor, tools via same services, human confirmation | ⏳ M5 |
+| 11 | 2 | Multi-agent | Graph diagram (ARCHITECTURE §4); live: availability (0 model calls) → booking proposal → Confirm → appointment; messy request → 1 LLM call; trace panel; eval table rules vs LLM; the optional-keys bug | ✅ |
 | 12 | 1 | Docs + automation | Extraction validation, event-driven rules | ⏳ M6 |
 | 13 | 1 | Testing | Test pyramid, counts from latest run, what isn't tested | ✅ (update counts) |
 | 14 | 1 | Lessons learned | 2–3 stories from learning/MISTAKES.md | ✅ |
@@ -56,6 +56,16 @@ threshold reach the local model, which must cite them. The server removes any ci
 doesn't point at a real passage. I measured retrieval: 95% top-1 with real embeddings on my
 test set. And here's an honest failure — the 3-billion-parameter model once reworded a rule
 incorrectly. The citation lets staff catch that; a faithfulness check is my next step."
+
+## Speaker notes — slide 11
+"Staff can just type what they want. A small graph decides: safety check, then routing, then a
+specialist. Watch the trace — 'is Dr Rao free tomorrow' took zero model calls and 65
+milliseconds because rules understood it. Now a messy one: 'could you squeeze leo okafor in
+with the skin doctor at 2pm' — the rules miss the lowercase name, so the local model is asked
+for that one field, constrained to a JSON schema. The agent never books. It proposes, I click
+Confirm, and the normal booking service runs inside one locked transaction. I measured the
+hybrid: patient extraction 3 of 6 with rules, 6 of 6 with the model's help — and I'll show you
+the bug where the model was silently dropping fields, and how I proved it was my schema."
 
 ## Demo checklist
 `docker compose up -d db`, `alembic upgrade head`, seed (`python -m app.seed --reset`), start

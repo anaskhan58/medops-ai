@@ -88,7 +88,38 @@ def _overlapping(start: datetime, end: datetime) -> Select:
     )
 
 
-def book_appointment(db: Session, data: AppointmentCreate, actor: User) -> Appointment:
+def slot_problem(
+    db: Session,
+    provider_id: uuid.UUID,
+    patient_id: uuid.UUID | None,
+    start: datetime,
+    end: datetime,
+) -> str | None:
+    """Dry run of the booking rules: why this slot can't be booked, or None if it can.
+
+    Used by the scheduling agent to answer before proposing. It is advisory only - the
+    real booking re-checks everything under locks and constraints.
+    """
+    try:
+        _validate_slot(start, end)
+    except BusinessRuleError as exc:
+        return exc.message
+    who = [Appointment.provider_id == provider_id]
+    if patient_id is not None:
+        who.append(Appointment.patient_id == patient_id)
+    clash = db.scalar(_overlapping(start, end).where(or_(*who)).limit(1))
+    if clash is None:
+        return None
+    if clash.provider_id == provider_id:
+        return "the clinician already has an appointment at that time"
+    return "the patient already has an appointment at that time"
+
+
+def book_appointment(
+    db: Session, data: AppointmentCreate, actor: User, *, commit: bool = True
+) -> Appointment:
+    """Book with full validation. `commit=False` lets a caller (the agent proposal
+    confirmation) make the booking and its own bookkeeping one atomic transaction."""
     start = data.start_at.astimezone(UTC)
     end = start + timedelta(minutes=data.duration_minutes)
     _validate_slot(start, end)
@@ -153,7 +184,8 @@ def book_appointment(db: Session, data: AppointmentCreate, actor: User) -> Appoi
             },
         ),
     )
-    db.commit()
+    if commit:
+        db.commit()
     return get_appointment(db, appt.id)
 
 

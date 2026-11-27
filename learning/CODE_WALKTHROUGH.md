@@ -227,3 +227,34 @@ slip; 7.5–33 s latency. Mock: instant, lexical, sometimes picks the wrong pass
 `cited` flags — enough to tell "retrieval failed" from "generation failed".
 **Scalability:** generation dominates; options: streaming responses, smaller/faster or hosted
 models, caching answers to frequent questions, a job queue for heavy load.
+
+---
+## Feature 12 — Operations agent: LangGraph supervisor + specialists (M5) ⭐
+**What:** `POST /agents/chat` + `/agent` page. One message box for availability, bookings,
+metrics and policy questions.
+**Graph (`agents/graph.py`):** `guard` (M4 guardrail) → `route` (`route_by_rules`, else
+`ask_structured(RouteChoice)`, else default knowledge) → `scheduling` | `analytics` |
+`knowledge` | `unsupported`. Each node returns `{outcome?, trace: [step]}`.
+**Scheduling agent (`scheduling_agent.run`):** `extract_request` (rules, then one LLM call for
+missing fields) → `resolve_clinicians` (exact tokens ⊆ name → specialty alias → difflib
+surname, cutoff 0.6) → day (default next weekday for availability; ask for bookings) →
+`scheduling.availability` → `resolve_patients` (MRN or all name tokens) → `slot_problem`
+(dry run) → `AgentProposal` or clarification with canonical one-click option messages.
+**Analytics agent:** `choose_by_rules` → else `ask_structured(MetricChoice)` (enum) → one of
+the vetted functions → reply + `DataTable`.
+**Complexity:** rules O(message length); clinician resolution O(#providers); patient lookup
+one indexed query (`ilike`) + filter.
+**Failure scenarios:** ambiguous names → options; unknown clinician → list; weekend → next
+Monday option; LLM down/invalid → rules-only behaviour (never an exception to the user).
+**Alternatives:** ReAct tool-calling agent (fewer lines, less predictable), intent classifier
+model, form-only UI (no NLU).
+
+---
+## Feature 13 — Human confirmation of agent proposals (M5) ⭐
+**Code:** `agents/service.confirm_proposal`: role check → `_lock_own_proposal` (FOR UPDATE;
+someone else's → 404) → status pending? (409) → expired? (mark expired, 422) →
+`book_appointment(commit=False)` → on `DomainError`: rollback, mark `failed` with reason,
+re-raise → else mark `confirmed`, link appointment, publish event, commit.
+**Why `commit=False`:** the booking and the proposal update succeed or fail together.
+**Tested races:** slot booked manually between proposal and confirm → 409 + `failed`; two
+confirms at the same instant → one booking, status `confirmed`.

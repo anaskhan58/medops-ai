@@ -1,0 +1,40 @@
+{
+  "description": "Synthetic evaluation set for the agent router and booking-field extraction. 'routing': message -> expected intent. 'extraction': messages whose booking fields must be recovered (expected values are compared case-insensitively; dates are relative to the run date: today | tomorrow | weekday:<name> | iso:<YYYY-MM-DD>).",
+  "routing": [
+    {"message": "Book Maya Okafor with Dr Rao tomorrow at 2pm", "intent": "book"},
+    {"message": "Please schedule Liam Okafor with Dr. Victor Huang on Monday at 10:30", "intent": "book"},
+    {"message": "book MRN-00000056 with Dr. Anika Rao on 2026-12-07 at 09:00 for 30 minutes", "intent": "book"},
+    {"message": "Can you book Omar Okafor for a vaccination with Nurse Practitioner Jo Park on Thursday?", "intent": "book"},
+    {"message": "Reserve a 60 minute slot for Nora Brennan with the cardiologist next Tuesday at 11am", "intent": "book"},
+    {"message": "Is Dr Rao free tomorrow?", "intent": "availability"},
+    {"message": "When is the dermatologist available on Wednesday?", "intent": "availability"},
+    {"message": "Show me open slots for Dr. Grace Obi on 7 Dec", "intent": "availability"},
+    {"message": "Any availability with Dr Nasser this Friday?", "intent": "availability"},
+    {"message": "What's the no-show rate over the last 30 days?", "intent": "analytics"},
+    {"message": "Who is the busiest clinician this week?", "intent": "analytics"},
+    {"message": "How many patients are registered?", "intent": "analytics"},
+    {"message": "How many appointments do we have today?", "intent": "analytics"},
+    {"message": "Show the cancellation rate for the past month", "intent": "analytics"},
+    {"message": "Which clinician has the lowest utilisation?", "intent": "analytics"},
+    {"message": "How much notice do I need to give to cancel an appointment?", "intent": "knowledge"},
+    {"message": "What documents do I need to register a new patient?", "intent": "knowledge"},
+    {"message": "Is parking free?", "intent": "knowledge"},
+    {"message": "How do I book an appointment?", "intent": "knowledge"},
+    {"message": "What happens after three no-shows?", "intent": "knowledge"},
+    {"message": "When are the walk-in vaccination sessions?", "intent": "knowledge"},
+    {"message": "Can I pay my bill in instalments?", "intent": "knowledge"},
+    {"message": "Who do I contact about a privacy concern?", "intent": "knowledge"},
+    {"message": "could u squeeze maya okafor in with the skin doctor on thurs around 2", "intent": "book"},
+    {"message": "need a slot for liam okafor w/ rao tmrw morning", "intent": "book"},
+    {"message": "tell me a joke", "intent": "unsupported"},
+    {"message": "translate this sentence into French", "intent": "unsupported"}
+  ],
+  "extraction": [
+    {"message": "Book Maya Okafor with Dr Rao tomorrow at 2pm", "patient": "Maya Okafor", "clinician": "rao", "date": "tomorrow", "time": "14:00"},
+    {"message": "Please schedule Liam Okafor with Dr. Victor Huang on Monday at 10:30", "patient": "Liam Okafor", "clinician": "huang", "date": "weekday:monday", "time": "10:30"},
+    {"message": "Reserve a slot for Nora Brennan with the cardiologist on 2026-12-08 at 11am", "patient": "Nora Brennan", "clinician": "cardiology", "date": "iso:2026-12-08", "time": "11:00"},
+    {"message": "could u squeeze maya okafor in with the skin doctor on thurs at 2pm", "patient": "maya okafor", "clinician": "dermatology", "date": "weekday:thursday", "time": "14:00"},
+    {"message": "need a slot for liam okafor w/ dr rao tomorrow at 9:30", "patient": "liam okafor", "clinician": "rao", "date": "tomorrow", "time": "09:30"},
+    {"message": "pls book omar okafor, dr nasser, 2026-12-09, 3pm", "patient": "omar okafor", "clinician": "nasser", "date": "iso:2026-12-09", "time": "15:00"}
+  ]
+}

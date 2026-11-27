@@ -211,4 +211,66 @@ Only verified facts. Every entry says what was run and what was observed.
 - No streaming of answers; no conversation memory; no hybrid (keyword + vector) search.
 - Ollama runs not automated in CI (CI uses the mock).
 
-## Next: Milestone 5 — LangGraph multi-agent orchestration (scheduling, knowledge, analytics agents).
+## 2026-11-27 — Day 5 — Milestone 5: multi-agent orchestration ✅
+
+### Built
+- `app/modules/agents/`: LangGraph 1.2.24 `StateGraph` with `Runtime[AgentContext]` injection
+  (DB session, LLM, user, clock): `guard → route → {scheduling | analytics | knowledge |
+  unsupported}`; each node appends a timed trace step.
+- `nlp.py`: deterministic dates (today/tomorrow/weekdays/"7 Dec"/ISO; refuses ambiguous
+  "07/12"), times (12/24 h, noon, bare hours in clinic range), durations, visit types, MRN,
+  patient/clinician references, specialty aliases ("skin doctor" → Dermatology), rule router.
+- LLM fallback: `LLMProvider.complete_json` (Ollama `format=<JSON schema>`), used only for what
+  rules missed (router, booking-field phrases, metric choice); validated by Pydantic.
+- Scheduling agent: resolves clinicians (exact, specialty, fuzzy surname) and patients (MRN or
+  name), checks rules via new `scheduling.slot_problem`, returns clarifications with one-click
+  options, or creates an `AgentProposal` (15-min expiry). Never books.
+- `agent_proposals` table (migration `d58f3a1c7e20`); `POST /agents/proposals/{id}/confirm`
+  locks the row, books via `book_appointment(commit=False)` and updates the proposal in one
+  transaction; failures mark the proposal `failed` with the reason. Reject/list endpoints.
+- Analytics agent over the existing metric functions; knowledge agent = M4 RAG pipeline.
+- `CountingLLM`: model calls per request reported in the response and audit log.
+- Console `/agent` page: transcript, option buttons, proposal card with Confirm/Reject, tables,
+  cited sources, expandable trace.
+- `evals/agent_eval.json` (27 routing + 6 extraction messages), `scripts/eval_agents.py`.
+
+### Verification (observed)
+- Backend: SQLite `153 passed, 5 skipped` (the 5 are PostgreSQL-only); PostgreSQL
+  `158 passed`, coverage **93%** (2242 statements, 161 missed; warnings as errors), including
+  a two-thread simultaneous-confirm test (exactly one booking, proposal ends `confirmed`).
+  ruff clean.
+- Frontend: `33 passed`; lint, typecheck, build clean (`/agent` ◐).
+- **Agent eval (today = 2026-11-27):**
+
+  | | Rules only | Rules + Ollama llama3.2 fallback |
+  |---|---|---|
+  | Routing (27) | 24/27 | 25/27 (3 LLM calls, 11–18 s) |
+  | Patient (6) | 3/6 | 6/6 |
+  | Clinician (6) | 4/6 | 6/6 |
+  | Date / time (6) | 6/6 / 6/6 | 6/6 / 6/6 (3 LLM calls, ~20 s) |
+
+  LLM routing misses changed with the prompt: plain prompt misrouted "need a slot … tmrw"
+  (→ unsupported) and "tell me a joke" (→ availability); few-shot prompt (examples not from the
+  eval set) fixed the booking but misrouted "tell me a joke" (→ analytics) and "translate…"
+  (→ book). Kept the few-shot version; misroutes are side-effect-free by design.
+- Live (Ollama-backed API): availability 65 ms / 0 model calls; booking proposal 32 ms →
+  confirm → appointment; second confirm 409; messy request filled by 1 LLM call (20.6 s) →
+  "skin doctor" → Dr. Victor Huang; analytics 20 ms; RAG answer 32.6 s; insulin question
+  refused in 1 ms; "tell me a joke" → analytics (2 calls, 28 s). `/agent` page renders
+  server-side. (Browser click-through stopped when the user started using the tab.)
+
+### Problems found and fixed (learning/MISTAKES.md M-019 … M-022)
+- Ollama structured output silently **omitted optional keys** (never `clinician`; `patient`
+  dropped after an unrelated call) → required-but-nullable schemas; verified stable 5/5.
+- "half an hour" parsed as 60 minutes (pattern order).
+- Fuzzy surname cutoff 0.75 rejected one-letter typos in 3-letter names → 0.6.
+- LLM router weak on chit-chat (documented, not hidden).
+
+### Not done / not verified
+- No conversation memory (each message is independent; follow-ups work via option messages).
+- Expired proposals are only marked `expired` when someone tries to confirm them (no sweeper
+  job). (A crash mid-confirm can't leave an appointment with a pending proposal: one transaction.)
+- The live check left one confirmed appointment and one pending proposal in the dev DB (synthetic).
+- Agent eval is small and single-author; LLM results vary between runs.
+
+## Next: Milestone 6 — document intelligence + event-driven workflow automation.

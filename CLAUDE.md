@@ -38,6 +38,19 @@ SDE / AI-engineering interviews.
 - Report eval numbers exactly as printed; never round up or extrapolate.
 - Tests use the mock provider (override `get_llm`); Ollama is for manual eval only.
 
+## Agent rules (`app/modules/agents/`)
+- Agents never write business data directly. Side effects go through a proposal that a human
+  confirms; confirmation calls the normal service (`book_appointment(commit=False)`).
+- Rules first; call the LLM only for what rules couldn't determine, and only via
+  `ask_structured` (JSON schema + Pydantic validation). The LLM extracts raw phrases; code
+  parses dates/times and resolves patients/clinicians.
+- Structured-output models must use **required-but-nullable** fields (no `= None` defaults):
+  optional keys get silently dropped by the model (MISTAKES.md M-019).
+- Analytics answers only via the fixed functions in `modules/analytics/service.py`.
+- Never put free text from staff messages into audit payloads.
+- Re-run `scripts/eval_agents.py` (and with `--provider ollama`) after changing rules or prompts;
+  never copy eval messages into prompts as few-shot examples.
+
 ## Frontend rules (`frontend/`)
 - Read `frontend/AGENTS.md` and the bundled docs in `node_modules/next/dist/docs/` before
   using a Next.js API: v16 differs from older tutorials.

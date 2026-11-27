@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/appointments/new", label: "Book appointment" },
   { href: "/patients", label: "Patients" },
   { href: "/assistant", label: "Assistant" },
+  { href: "/agent", label: "Agent" },
 ];
 
 /** The most specific matching link wins, so /appointments/new doesn't also light up /appointments. */

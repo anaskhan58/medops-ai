@@ -33,3 +33,15 @@ class LLMProvider(ABC):
 
     @abstractmethod
     def embed(self, texts: list[str]) -> list[list[float]]: ...
+
+    @property
+    def supports_structured_output(self) -> bool:
+        """True if complete_json can constrain output to a JSON schema."""
+        return False
+
+    def complete_json(self, messages: list[ChatMessage], schema: dict) -> dict:
+        """Return a JSON object matching `schema` (constrained decoding where supported).
+
+        Callers must still validate the result: a schema-valid object can contain wrong values.
+        """
+        raise NotImplementedError(f"{self.name} does not support structured output")

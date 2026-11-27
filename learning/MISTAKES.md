@@ -140,6 +140,33 @@ Real problems hit while building, with root cause and fix. Great STAR-format int
   wasn't. Citation checks can't catch this — faithfulness evaluation (or a larger model) can.
   Recorded as a known limitation instead of hiding it.
 
+## M-019 The LLM "filled nothing" — it was my schema, not the model (Day 5)
+- **Symptom:** eval showed 3 LLM calls during extraction but no fields filled; the same call
+  run alone returned the patient correctly.
+- **Investigation:** repeated the identical call 3× (patient returned each time), then after a
+  routing call (patient **missing**); `clinician` was never returned at all.
+- **Root cause:** Pydantic fields with `= None` defaults → JSON schema with no `required`
+  list → constrained decoding allowed the model to skip keys, and whether it did depended on
+  incidental state.
+- **Fix:** required-but-nullable fields. 5/5 identical outputs incl. `clinician`; eval
+  patient 3/6 → 6/6, clinician 4/6 → 6/6.
+- **Lesson:** "the model is bad" was the wrong first hypothesis. Look at raw outputs and
+  isolate variables (same input, different preceding call).
+
+## M-020 "half an hour" = 60 minutes (Day 5)
+- The "an hour" pattern matched inside "half **an hour**" because it ran first. Specific
+  patterns before general ones. Caught by a unit test.
+
+## M-021 Fuzzy match too strict for short names (Day 5)
+- `difflib` ratio for "rau" vs "rao" is 2·2/6 = 0.667 < my 0.75 cutoff, so one-letter typos in
+  3-letter names could never match. Lowered to 0.6 — acceptable because the human sees the
+  resolved name before confirming and multiple matches trigger a question.
+
+## M-022 The small model is a poor router for chit-chat (Day 5, documented)
+- llama3.2 sent "tell me a joke" to availability (plain prompt) or analytics (few-shot
+  prompt). Few-shot fixed a real booking request but not chit-chat. Not hidden; mitigated by
+  design (no side effects without confirmation). Also: never use eval items as few-shot examples.
+
 ## M-007 (not a bug — a verification habit) Would the race test catch the bug? (Day 2)
 - The concurrency tests passed first time, which proves nothing on its own. Dropping the
   patient constraint and re-running showed 5/5 bookings succeeding in 15/15 trials — so the

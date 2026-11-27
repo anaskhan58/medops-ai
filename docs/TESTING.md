@@ -10,12 +10,12 @@ $env:MEDOPS_TEST_DATABASE_URL = "postgresql+psycopg://medops:medops@127.0.0.1:54
 uv run pytest --cov=app --cov-report=term-missing
 ```
 
-## Latest results (2026-11-27, Milestone 4)
+## Latest results (2026-11-27, Milestone 5)
 | Run | Result |
 |---|---|
-| Backend, SQLite | `81 passed, 4 skipped` |
-| Backend, PostgreSQL 17.12 | `85 passed`, coverage **93%** (1509 statements, 105 missed), SQLAlchemy warnings as errors |
-| Frontend (Vitest) | `29 passed`; lint, typecheck, build clean |
+| Backend, SQLite | `153 passed, 5 skipped` (PostgreSQL-only tests skipped) |
+| Backend, PostgreSQL 17.12 | `158 passed`, coverage **93%** (2242 statements, 161 missed), SQLAlchemy warnings as errors |
+| Frontend (Vitest) | `33 passed`; lint, typecheck, build clean |
 | Lint | ruff check + format: clean |
 | GitHub Actions | **not run yet** (repo not pushed) |
 
@@ -74,6 +74,22 @@ Latest eval (2026-11-27; 22 answerable / 6 out-of-scope / 19 guardrail questions
 Limits of this eval: small, single-author synthetic set; **document-level** hits (a correct
 document with the wrong passage still counts — observed with the mock); no faithfulness or
 answer-correctness scoring; Ollama numbers come from one machine and aren't run in CI.
+
+## Operations agent (M5)
+| What | Where |
+|---|---|
+| Date/time/duration/visit-type parsing with a fixed "today"; references; rule router | `tests/test_agent_nlp.py` |
+| Availability, proposal → confirm/reject, ownership, expiry, slot taken before confirm, ambiguous patient, missing time, busy time, typo/specialty clinicians, weekend, role limits | `tests/test_agents.py` |
+| Each analytics metric + capability fallback; knowledge routing with sources; guardrail with 0 model calls | `tests/test_agents.py` |
+| LLM fallback: routes only when rules unsure, fills only missing fields, invalid JSON ignored (`StructuredFake`) | `tests/test_agents.py` |
+| Simultaneous confirms book exactly once (PostgreSQL threads) | `tests/test_agents.py` |
+| Rule-router accuracy floor ≥ 0.80 on `evals/agent_eval.json` | `tests/test_agents.py` |
+| AgentReply component (options, trace, injected proposal UI, tables) | `frontend/src/components/agent.test.tsx` |
+| Full rules-vs-LLM report | `uv run python scripts/eval_agents.py [--provider ollama]` |
+
+Latest agent eval (2026-11-27): routing rules 24/27, with llama3.2 fallback 25/27; extraction
+with fallback 6/6 for patient, clinician, date, time (rules alone 3/6, 4/6, 6/6, 6/6). LLM
+results vary between runs and prompts (see PROGRESS.md Day 5).
 
 ## Frontend (M3)
 ```powershell

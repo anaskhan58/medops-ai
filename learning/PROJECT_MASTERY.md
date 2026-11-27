@@ -3,7 +3,15 @@
 Living document. Pitches and resume bullets describe **only verified, implemented features**
 and are updated at each milestone.
 
-## Two-minute recruiter explanation (current: after M4)
+## Two-minute recruiter explanation (current: after M5)
+*Add after the M4 paragraph:* "On top of that there's an operations agent: staff type things
+like 'book Maya Okafor with Dr Rao tomorrow at 2pm' or 'what's our no-show rate?' and a
+supervisor sends it to the right specialist. The booking agent never books by itself — it
+prepares the booking and a person clicks Confirm, which runs the same safety checks as the rest
+of the system. Most requests are understood instantly without AI; the local model is only used
+for messy phrasing, and I measured exactly where it helps and where it doesn't."
+
+## Two-minute recruiter explanation (after M4)
 *Add after the M3 paragraph:* "I've also built an AI assistant for front-desk staff. It
 answers questions about clinic policies — cancellations, registration, billing — using only
 the clinic's own documents, and shows exactly which passage each answer came from. It refuses
@@ -43,6 +51,9 @@ through the same validated business logic, with human confirmation."
    provider row lock, then the patient-side race the lock can't cover → PostgreSQL exclusion
    constraints (`btree_gist`, `tsrange '[)'`, partial on scheduled), measured with a negative
    control (5/5 double-bookings without, 1 with). FSM for status, O(S+A) availability sweep.
+3e. **Agents** (60 s): LangGraph guard → route → specialists; rules-first + JSON-schema LLM
+   fallback; proposals + locked atomic confirmation; eval table (rules vs LLM); the
+   optional-keys bug and how it was proven.
 3d. **RAG assistant** (60 s): guard → embed → pgvector HNSW top-k → calibrated threshold →
    grounded prompt → citation verification → output guard; eval numbers for mock vs nomic;
    per-provider thresholds; what it still gets wrong.
@@ -72,7 +83,7 @@ Draw in this order (≈ 3 min):
    the DB cylinder write `EXCLUDE (provider =, time &&)` and `EXCLUDE (patient =, time &&)`.
    Say: "lock = provider race, constraint = patient race; measured both."
 
-## Resume bullets (verified as of M4 — 2026-11-27)
+## Resume bullets (verified as of M5 — 2026-11-27)
 - Built a FastAPI + PostgreSQL modular-monolith backend for a healthcare-operations platform
   (synthetic data) with JWT authentication and role-based access control across admin, staff
   and clinician roles.
@@ -98,9 +109,15 @@ Draw in this order (≈ 3 min):
   text; measured 0.95 hit@1 / 1.00 hit@4 / 0.98 MRR on a 22-question synthetic evaluation set
   and calibrated per-model relevance thresholds from score distributions.
 
-*(Do not add agent bullets until M5 is implemented and tested. Do not claim "CI pipeline" as
-working until it has run green on GitHub. Do not claim E2E-tested UI until Playwright tests
-exist. When quoting the eval, say "synthetic, 22 questions".)*
+- Built a LangGraph multi-agent operations agent (supervisor routing to scheduling, analytics
+  and RAG specialists) with human-in-the-loop booking: agents create proposals that a person
+  confirms, executed atomically under a row lock through the existing booking service; a
+  rules-first parser with a JSON-schema-constrained local-LLM fallback raised patient-name
+  extraction from 3/6 to 6/6 on a synthetic test set while keeping most requests to zero model calls.
+
+*(Do not claim "CI pipeline" as working until it has run green on GitHub. Do not claim
+E2E-tested UI until Playwright tests exist. When quoting evals, say "synthetic" and give the
+set size (RAG: 22 questions; agents: 27 routing / 6 extraction messages).)*
 
 ## Known limitations (current)
 CI never run on GitHub yet; no automated E2E browser tests; no CSP/security headers on the
@@ -109,6 +126,8 @@ shows UTC everywhere); no login rate limiting; no refresh tokens/revocation; off
 pagination; `ilike` search not indexed; app uses the DB superuser in dev. Assistant: small
 single-author eval (document-level), no faithfulness scoring, rule-based guardrails,
 10–30 s local generation without streaming, no rate limit on `/assistant/ask`.
+Agents: no conversation memory, small-model routing weak on chit-chat, small single-author
+eval, no rate limit on `/agents/chat`, only booking proposals (no cancel/reschedule yet).
 
 ## Future improvements (beyond the 7-day MVP)
 FHIR integration, per-clinic timezones, recurring availability templates, waitlist +

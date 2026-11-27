@@ -27,3 +27,6 @@ export type AnswerStatus = AskResponse["status"];
 export type AssistantSource = Schemas["Source"];
 export type KnowledgeDocument = Schemas["DocumentOut"];
 export type IngestReport = Schemas["IngestReportOut"];
+export type AgentResponse = Schemas["AgentResponse"];
+export type AgentProposal = Schemas["ProposalOut"];
+export type AgentOption = Schemas["Option"];

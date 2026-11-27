@@ -213,7 +213,45 @@ why in-memory DB tests can lie (SQLite ≠ Postgres).
 - Prompt injection: instructions hidden in retrieved text; defend by treating context as
   data, limiting who can add documents, and never letting the model take privileged actions.
 
+## Milestone 5
+
+### 31. What an "agent" is (and isn't) ⭐
+- Agent = a component that decides what to do next (route, ask, call a function) based on
+  input and state. "Multi-agent" here = a supervisor routing to specialists with narrow tools.
+- Autonomy is a dial: ours proposes, a human disposes. Fully autonomous tool loops (ReAct) are
+  powerful but harder to test, slower, and riskier with small models.
+
+### 32. LangGraph basics ⭐
+- `StateGraph(State)` → `add_node(name, fn)` → `add_edge` / `add_conditional_edges` →
+  `compile()` → `invoke(state, context=...)`.
+- State = TypedDict; nodes return partial updates; **reducers** (e.g. `operator.add`) merge
+  list fields instead of overwriting.
+- `Runtime[Context]` injects run-scoped dependencies (DB session, user) without putting them in
+  state. Checkpointers persist state for pause/resume (`interrupt`); we didn't need one.
+- **Self-check:** why is the DB session in context and not in state?
+
+### 33. Structured output vs tool calling ⭐
+- Tool calling: the model emits a function name + arguments; quality varies a lot by model.
+- Structured output: decoding constrained by a JSON schema (grammar) → always parseable JSON.
+  Still validate (Pydantic), and make fields **required-but-nullable** or keys may be omitted.
+- Extract *phrases*, compute *values* in code.
+
+### 34. Human-in-the-loop & idempotency
+- Proposal → confirm/reject; expiry; ownership; idempotent confirm (second call = 409).
+- Row lock (`SELECT … FOR UPDATE`) to serialise concurrent decisions; single transaction for
+  "book + mark confirmed".
+
+### 35. Hybrid NLU
+- Regex/keyword rules for high-precision cases; LLM for recall on messy text; measure both.
+- Know classic parsing traps: pattern order ("half an hour"), ambiguous dates (07/12), bare
+  hours ("at 3"), fuzzy matching thresholds (difflib ratio = 2·matches / total length).
+
+### 36. Evaluating agents
+- Separate metrics per stage: routing accuracy, field extraction accuracy, end-to-end outcome.
+- Report model calls and latency per request — they're the cost model of an LLM system.
+- Never put eval items into prompts (that's training on the test set).
+
 ## Coming next (study ahead)
-- **M5:** agents = LLM + tools + loop; LangGraph state graphs, supervisor pattern, tool
+- **M6:** agents = LLM + tools + loop; LangGraph state graphs, supervisor pattern, tool
   calling, human-in-the-loop, guardrails.
 - **M6:** structured extraction, schema validation of LLM output, retries, workflow engines.
