@@ -2085,7 +2085,7 @@
   "info": {
     "description": "Agentic healthcare operations platform. Synthetic data only; no diagnosis or treatment functionality.",
     "title": "MedOps AI",
-    "version": "0.5.0"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3849,6 +3849,7 @@
     },
     "/health": {
       "get": {
+        "description": "Human-friendly summary (kept for compatibility; probes use /health/ready).",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -3874,6 +3875,65 @@
           }
         },
         "summary": "Health",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "description": "Liveness: the process answers. Never touches the database, so a database outage\ndoesn't make the orchestrator restart healthy API processes.",
+        "operationId": "live_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Live Health Live Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "Readiness: database reachable AND migrated to the revision this code expects.\nThe LLM is deliberately not checked: it is optional (rules-first fallbacks).",
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Ready Health Ready Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ready",
         "tags": [
           "ops"
         ]

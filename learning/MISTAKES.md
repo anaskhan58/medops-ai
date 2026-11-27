@@ -234,3 +234,11 @@ Real problems hit while building, with root cause and fix. Great STAR-format int
 - The guard only rejected the *default* dev secret; Compose passes `MEDOPS_JWT_SECRET=""` when
   `.env` is missing → production would start with an empty HMAC key.
 - **Fix:** require ≥ 32 characters in production; test for "", short and default values.
+
+## M-033 The first GitHub CI run caught a stale API contract (Day 7)
+- M7 added `/health/live` and `/health/ready`, but I never re-ran `export_openapi.py` +
+  `npm run gen:api`. Locally everything passed (the frontend doesn't call those endpoints),
+  so only the CI drift check (`git diff --exit-code` on the generated files) noticed.
+- **Fix:** regenerated both files. **Lesson:** a contract check only protects you if it runs;
+  add "regenerate the API types" to the checklist for *any* backend route change, and push
+  early so CI runs before the feature freeze, not after.
