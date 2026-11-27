@@ -163,13 +163,15 @@ Pick 3-4. Numbers are from synthetic data and local runs; say so if asked.
   rules-first parser with a JSON-schema-constrained local-LLM fallback raised patient-name
   extraction from 3/6 to 6/6 on a synthetic test set while keeping most requests to zero model calls.
 
-*(Do not claim "CI pipeline" as working until it has run green on GitHub. E2E: 6 Playwright
+*(CI: green on GitHub since 2026-11-27 - you may say "GitHub Actions CI with SQLite and
+PostgreSQL test jobs and an API-contract drift check". E2E: 6 Playwright
 tests, run locally against Docker - not in CI. When quoting evals, say "synthetic" and give the
 set size (RAG: 22 questions; agents: 27 routing / 6 extraction messages; documents: 13).
 Never claim uptime, production use, compliance (HIPAA etc.) or scalability numbers.)*
 
 ## Limitations (FINAL, after M7)
-- Local only: never deployed to a server; CI workflow never run on GitHub.
+- Never deployed to a server (public GitHub repo + green CI only); E2E and Docker builds are
+  verified locally, not in CI.
 - Single instance of each service; in-process rate limits; no metrics/alerting; no outbox
   retention job; manual backups with RPO = last dump.
 - Documents: plain text only (no PDF/OCR); 13-document single-author eval that also guided the

@@ -7,7 +7,7 @@ the output was observed. Three levels must not be confused:
 | Level | Status |
 |---|---|
 | **Local verification** | done — everything in this report |
-| **GitHub CI** (`.github/workflows/ci.yml`) | **never run** — the repository has not been pushed (needs your approval) |
+| **GitHub CI** (`.github/workflows/ci.yml`) | **green** on the public repo https://github.com/anaskhan58/medops-ai ([run 46047964684](https://github.com/anaskhan58/medops-ai/actions/runs/46047964684): lint + SQLite tests, PostgreSQL + pgvector tests, frontend lint/types/tests/build + API-contract check). E2E and Docker builds are not part of CI |
 | **Production deployment** | **none** — nothing deployed to any server or cloud; no uptime, load, compliance or scalability claims |
 
 ## 1. Automated tests
@@ -61,7 +61,8 @@ benchmark; LLM results vary between runs.
 
 ## 5. Git history
 `d0f58e4` M1 · `35a70f2` M2 · `fb54ffd` M3 · `df2b3d2` M4 · `d17efaf` M5 · `d610fc9` M6 ·
-M7 commit (this report's commit). Secrets: `.env` files are git-ignored; `.env.example`
+`5bd19fe` M7 · `891e9a9` regenerated API types (first CI run caught them stale) · CI-status
+docs update. Pushed to GitHub (public) with the owner's approval on 2026-11-27. Secrets: `.env` files are git-ignored; `.env.example`
 templates are committed with placeholder/local-only values.
 
 ## 6. Known limitations
@@ -72,7 +73,7 @@ tokens/revocation; `'unsafe-inline'` CSP; DB superuser in dev; UTC-only clinic h
 Details: docs/SECURITY.md, docs/RELIABILITY.md, learning/PROJECT_MASTERY.md.
 
 ## 7. Deferred (not built, by decision)
-GitHub push and CI run (awaiting approval) · any external deployment · TLS/reverse proxy ·
+Any external deployment · TLS/reverse proxy ·
 Redis/broker/Kubernetes · PDF/OCR intake · FHIR · email/SMS · multi-tenancy · load testing.
 
 ## 8. Resource note

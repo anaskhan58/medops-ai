@@ -404,3 +404,15 @@ Only verified facts. Every entry says what was run and what was observed.
 ## Feature freeze
 After Milestone 7 no new features are added. Remaining work is preservation (moving the
 repository to a permanent folder) and, only with approval, publishing to GitHub.
+
+## 2026-11-27 — Published to GitHub (owner-approved)
+- Public repository: https://github.com/anaskhan58/medops-ai (pushed `5bd19fe`).
+- First GitHub Actions run ([46047463514](https://github.com/anaskhan58/medops-ai/actions/runs/46047463514)):
+  SQLite job ✓, PostgreSQL job ✓, **frontend job ✗** - the API-contract drift check found the
+  committed OpenAPI file and TypeScript types missing `/health/live` and `/health/ready`
+  (MISTAKES.md M-033).
+- Fixed in `891e9a9` (regenerated both files; typecheck + 40 Vitest tests passed locally).
+- Second run ([46047964684](https://github.com/anaskhan58/medops-ai/actions/runs/46047964684)): **all 3 jobs green** - SQLite 1m19s,
+  frontend 47s, PostgreSQL 1m30s.
+- Still local-only: Docker images, Playwright E2E, backups. Nothing deployed.
+

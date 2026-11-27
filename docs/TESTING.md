@@ -18,7 +18,7 @@ uv run pytest --cov=app --cov-report=term-missing
 | Frontend (Vitest) | `40 passed`; lint, typecheck, production build clean |
 | E2E (Playwright 1.65.1, Chromium) | `6 passed` against the Docker Compose stack |
 | Lint | ruff check + format: clean |
-| GitHub Actions | **not run** (repo not pushed) |
+| GitHub Actions | **green** - 3 jobs: SQLite 1m19s, frontend 47s, PostgreSQL 1m30s ([run 46047964684](https://github.com/anaskhan58/medops-ai/actions/runs/46047964684)); first run failed the API-contract check, fixed in `891e9a9` |
 
 Lowest-coverage files and why: `app/llm/ollama.py` 39% (needs a live Ollama — will get an
 opt-in integration test in M4); `app/seed.py` 76% (the CLI `main()` isn't exercised;

@@ -97,7 +97,9 @@ Production mode requires a JWT secret of 32+ characters (startup fails otherwise
 
 ## CI
 `.github/workflows/ci.yml`: lint + SQLite tests; full suite on a PostgreSQL service
-container; frontend lint/typecheck/test/build. **Never run on GitHub** (the repository has
-not been pushed). Docker images and Playwright E2E were verified locally only.
+container; frontend lint/typecheck/test/build + API-contract drift check. **Green on GitHub**
+since 2026-11-27 ([run 46047964684](https://github.com/anaskhan58/medops-ai/actions/runs/46047964684)). The first run failed the contract check (stale
+generated types, MISTAKES.md M-033) and was fixed. Docker images and Playwright E2E are
+verified locally only (not in CI).
 
 Any external deployment (Render/Fly/Railway/cloud) requires explicit approval first.

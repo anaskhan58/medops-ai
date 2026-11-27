@@ -18,7 +18,7 @@ claims). Target: 20 min talk + 10 min Q&A.
 | 11 | 2 | Multi-agent | Graph diagram (ARCHITECTURE §4); live: availability (0 model calls) → booking proposal → Confirm → appointment; messy request → 1 LLM call; trace panel; eval table rules vs LLM; the optional-keys bug | ✅ |
 | 12 | 2 | Docs + automation | Pipeline diagram (ARCHITECTURE §3b): rules → 1 constrained call → grounding → validation → human review; eval table 41/59 → 56/59 (2 wrong-but-valid) → 55/59 (0); outbox sequence (§3): one transaction, SKIP LOCKED, at-least-once vs effectively-once; live: upload → approve → task appears | ✅ |
 | 12b | 1 | Hardening + deployment | Compose stack diagram (§0), probes (DB down → ready 503), rate limits, headers, logs without query strings (the uvicorn access-log find), backup/restore drill 12/12 tables | ✅ |
-| 13 | 1 | Testing | 218 backend (PostgreSQL, 93 %), 40 Vitest, 6 Playwright E2E; concurrency tests; what isn't tested (load, CI never run) | ✅ |
+| 13 | 1 | Testing | 218 backend (PostgreSQL, 93 %), 40 Vitest, 6 Playwright E2E; concurrency tests; CI green on GitHub (and the first red run that caught stale API types); what isn't tested (load, E2E not in CI) | ✅ |
 | 14 | 1 | Lessons learned | 2–3 stories from learning/MISTAKES.md | ✅ |
 | 15 | 1 | Limitations & next | From PROJECT_MASTERY.md | ✅ |
 

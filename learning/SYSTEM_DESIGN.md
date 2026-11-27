@@ -22,7 +22,7 @@ project.
 | Tests | pytest 9 (+cov), Vitest, Testing Library, Playwright 1.65.1 | `backend/tests`, `frontend/src/**/*.test.tsx`, `frontend/e2e` | unit → API → DB concurrency → browser |
 | Lint | ruff, ESLint (next config) | | one fast tool per language |
 | Packaging | Docker (python:3.12-slim, node:24-alpine), Compose | `backend/Dockerfile`, `frontend/Dockerfile` | reproducible local deployment |
-| CI | GitHub Actions workflow (written, **never run**) | `.github/workflows/ci.yml` | ready once the repo is pushed |
+| CI | GitHub Actions: SQLite job, PostgreSQL + pgvector service job, frontend job with API-contract drift check (**green**) | `.github/workflows/ci.yml` | every push is tested on both databases |
 
 Deliberately absent: Redis, Kafka/RabbitMQ/Celery, Kubernetes, microservices, LangChain,
 a separate vector DB. Each has a "when would you add it" answer in §7.
