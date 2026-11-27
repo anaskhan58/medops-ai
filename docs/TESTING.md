@@ -10,11 +10,12 @@ $env:MEDOPS_TEST_DATABASE_URL = "postgresql+psycopg://medops:medops@127.0.0.1:54
 uv run pytest --cov=app --cov-report=term-missing
 ```
 
-## Latest results (2026-11-27, Milestone 2)
+## Latest results (2026-11-27, Milestone 4)
 | Run | Result |
 |---|---|
-| SQLite | `44 passed, 4 skipped` |
-| PostgreSQL 17.12 | `48 passed`, coverage **92%** (981 statements, 74 missed) |
+| Backend, SQLite | `81 passed, 4 skipped` |
+| Backend, PostgreSQL 17.12 | `85 passed`, coverage **93%** (1509 statements, 105 missed), SQLAlchemy warnings as errors |
+| Frontend (Vitest) | `29 passed`; lint, typecheck, build clean |
 | Lint | ruff check + format: clean |
 | GitHub Actions | **not run yet** (repo not pushed) |
 
@@ -51,6 +52,28 @@ other DB). 15 trials × 5 concurrent bookings each:
 | Same patient, 5 providers, constraint present | 1 in 15/15 trials |
 | Same patient, 5 providers, **patient constraint dropped** | **5 in 15/15 trials** |
 | Same provider, 5 patients, provider constraint dropped (row lock only) | 1 in 15/15 trials |
+
+## RAG assistant (M4)
+| What | Where |
+|---|---|
+| Chunking (sections, splitting, determinism, real KB bounds) | `tests/test_knowledge.py` |
+| Ingestion: idempotent, update/remove sync, model change re-embeds, dimension guard | `tests/test_knowledge.py` |
+| Vector search ranking + embedding-space filter (SQLite scan and pgvector `<=>`) | `tests/test_knowledge.py` (runs on both DBs) |
+| Guardrails (eval set + output guard), prompt shape, citation stripping | `tests/test_assistant.py` |
+| Pipeline: grounded answer, refusals with **zero model calls**, no-answer paths, output blocking, ungrounded flag, 503 on outages, audit without text, auth | `tests/test_assistant.py` (SpyLLM overrides `get_llm`) |
+| Quality floor for the deterministic mock: hit@1 ≥ 0.80, hit@4 ≥ 0.90, MRR ≥ 0.85 | `tests/test_assistant.py` |
+| Full report incl. Ollama | `uv run python scripts/eval_rag.py --provider ollama --answers` |
+
+Latest eval (2026-11-27; 22 answerable / 6 out-of-scope / 19 guardrail questions):
+
+| Provider | hit@1 | hit@4 | MRR | guardrails |
+|---|---|---|---|---|
+| mock (lexical) | 0.82 | 0.91 | 0.86 | 19/19 |
+| Ollama nomic-embed-text | 0.95 | 1.00 | 0.98 | 19/19 |
+
+Limits of this eval: small, single-author synthetic set; **document-level** hits (a correct
+document with the wrong passage still counts — observed with the mock); no faithfulness or
+answer-correctness scoring; Ollama numbers come from one machine and aren't run in CI.
 
 ## Frontend (M3)
 ```powershell

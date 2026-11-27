@@ -74,5 +74,28 @@ Cover the right column, answer aloud, then check. Add a ✔ each day you get it 
 | Why 200 (not 307) for a forged-token page? | shell already streaming; Next injects a client redirect |
 | `next/navigation` `redirect()` inside try/catch? | no — it works by throwing |
 
+## M4 one-liners
+| Prompt | Answer |
+|---|---|
+| RAG in one line | retrieve relevant passages, answer only from them, cite them |
+| Cosine similarity formula | dot(a,b) / (‖a‖‖b‖) |
+| pgvector `<=>` returns | cosine distance = 1 − cosine similarity |
+| Our pipeline order | guard → embed → top-k → threshold → generate → verify → audit |
+| Why guard before retrieval? | no model call, no cost, nothing sensitive sent anywhere |
+| Why per-provider thresholds? | score scales differ per embedding model (0.204 vs 0.668 minima) |
+| How the threshold was chosen | eval sweep; keep 100 % answerable (recall-first) |
+| Second defence when threshold lets junk through | model must say "couldn't find that" |
+| Why store `embedding_model` per chunk? | never compare vectors from different models |
+| What makes ingestion idempotent? | hash(chunker version + text) + model id unchanged → skip |
+| HNSW vs IVFFlat | graph, better recall/no training vs clustered lists, less memory |
+| Why seq scan at 42 rows? | cheaper than the index for tiny tables (planner is right) |
+| hit@k / MRR | right item in top k / mean of 1/rank |
+| Blind spot of our eval | document-level, small, single-author, no faithfulness |
+| How are fake citations handled? | `[n]` outside 1..k stripped; `grounded` flag |
+| Can citation checks catch misparaphrasing? | no — needs faithfulness evaluation |
+| Mock embeddings are… | lexical feature hashing: shared words only, no synonyms |
+| Why no LangChain? | explicit, testable pipeline; nothing hidden |
+| What's never audited? | question and answer text |
+
 ## Spaced-repetition schedule
 Day 1 learn → Day 2 → Day 4 → Day 7 → Day 14. Re-test only the rows you missed.

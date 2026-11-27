@@ -1,11 +1,13 @@
 """Application settings loaded from environment variables (prefix MEDOPS_)."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_SECRET = "dev-only-insecure-secret-change-me"
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -36,6 +38,14 @@ class Settings(BaseSettings):
     llm_embed_model: str = "nomic-embed-text"
     llm_base_url: str = "http://localhost:11434"
     llm_timeout_seconds: float = 60.0
+
+    # Retrieval-augmented admin assistant (Milestone 4)
+    knowledge_dir: str = str(_BACKEND_DIR / "knowledge_base")
+    embedding_dimensions: int = 768  # nomic-embed-text size; the mock matches it
+    rag_top_k: int = 4
+    # Minimum cosine similarity for a passage to count as relevant. None = use the
+    # per-provider value calibrated by scripts/eval_rag.py (see DEFAULT_MIN_SCORE).
+    rag_min_score: float | None = None
 
     @model_validator(mode="after")
     def _validate(self) -> "Settings":

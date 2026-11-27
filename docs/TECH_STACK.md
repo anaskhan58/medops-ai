@@ -15,6 +15,10 @@
 | Auth | PyJWT 2.15 + bcrypt 5 | stateless tokens, slow salted hashes | sessions + Redis (needs shared store), passlib (unmaintained) |
 | Settings | pydantic-settings | typed env config, validation at startup | os.environ by hand |
 | LLM | `LLMProvider` interface: mock, Ollama (`llama3.2`, `nomic-embed-text`) | free local models, deterministic tests | hard-coding one vendor SDK |
+| Vector search | pgvector 0.8.7 in the same PostgreSQL, HNSW + cosine; own ~20-line SQLAlchemy type | one database, transactional with the rest, no extra service; no numpy dependency | Qdrant/Pinecone/Chroma (another system), FAISS in-process (no persistence/SQL filters), `pgvector` Python package (pulls numpy) |
+| Embeddings | `nomic-embed-text` via Ollama (768-d); offline lexical mock for tests | free, local, good quality for size | OpenAI/Cohere embeddings (paid, data leaves machine) |
+| Generation | `llama3.2` (3B) via Ollama, temperature 0; mock extractive answerer | local + free; enough for short grounded answers | larger hosted models (better faithfulness, cost + data-sharing) |
+| RAG framework | none — ~300 lines of explicit code | every step visible/testable for interviews; no hidden prompts | LangChain/LlamaIndex (faster to start, more abstraction) |
 | Agents | LangGraph (M5) | explicit state graph, checkpoints, human-in-loop | plain loops, CrewAI (less control) |
 | Frontend framework | Next.js 16.4.6 (App Router, Turbopack, Cache Components) | server components + server actions make a backend-for-frontend natural; streaming | Vite SPA (token would live in the browser; more client code), Streamlit (not a real product UI) |
 | UI runtime | React 19.3 | `useActionState` for form state/pending without extra libraries | — |

@@ -14,7 +14,7 @@ claims). Target: 20 min talk + 10 min Q&A.
 | 7 | 1 | Event-driven core | Sync bus → audit; path to outbox | ✅ |
 | 8 | 2 | Data & infra | Compose Postgres 17 + pgvector; Alembic as release step; drift test; exclusion constraints; negative-control table (5/5 vs 1/1); dashboard query templates | ✅ |
 | 9 | 2 | Dashboard demo | Live: login → KPIs → book → **two tabs, same slot → 409 + refreshed slots** → cancel; BFF diagram (ARCHITECTURE §6) | ✅ |
-| 10 | 2 | RAG assistant | Pipeline, chunking, retrieval eval results, refusal guardrail | ⏳ M4 |
+| 10 | 2 | RAG assistant | Pipeline diagram (ARCHITECTURE §4a), eval table mock vs nomic, threshold sweep, live: policy question with citations → medical question refused in 0 ms → out-of-scope "no answer"; the llama paraphrase slip | ✅ |
 | 11 | 2 | Multi-agent | LangGraph supervisor, tools via same services, human confirmation | ⏳ M5 |
 | 12 | 1 | Docs + automation | Extraction validation, event-driven rules | ⏳ M6 |
 | 13 | 1 | Testing | Test pyramid, counts from latest run, what isn't tested | ✅ (update counts) |
@@ -46,6 +46,16 @@ Next.js server calls the API on the user's behalf. Pages appear instantly becaus
 prerendered and the data streams in. Now watch: two tabs, two staff, same 9 o'clock slot.
 This one books. This one is stale — it still shows 9:00. Submit… the API refuses with a 409,
 and the slot list refreshes itself so the taken time disappears."
+
+## Speaker notes — slide 10
+"The assistant answers front-desk questions from the clinic's own policy documents. Medical
+or emergency questions are stopped by rules before any model sees them — that's why this
+refusal took zero milliseconds. For everything else, the question is embedded, the closest
+passages come from PostgreSQL with pgvector, and only passages above a calibrated similarity
+threshold reach the local model, which must cite them. The server removes any citation that
+doesn't point at a real passage. I measured retrieval: 95% top-1 with real embeddings on my
+test set. And here's an honest failure — the 3-billion-parameter model once reworded a rule
+incorrectly. The citation lets staff catch that; a faithfulness check is my next step."
 
 ## Demo checklist
 `docker compose up -d db`, `alembic upgrade head`, seed (`python -m app.seed --reset`), start

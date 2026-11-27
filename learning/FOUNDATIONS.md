@@ -169,9 +169,51 @@ why in-memory DB tests can lie (SQLite ≠ Postgres).
 - Unit (pure functions), component (render + query DOM like a user), E2E (real browser).
 - Testing Library principle: query by visible text/role, not implementation details.
 
+## Milestone 4
+
+### 25. Embeddings & similarity ⭐
+- An embedding maps text to a vector so that similar meaning → nearby vectors.
+- **Cosine similarity** = dot(a,b)/(|a||b|) ∈ [-1, 1]; pgvector's `<=>` returns cosine
+  **distance** = 1 − similarity. Normalised vectors: cosine = dot product.
+- Scores from different models are on different scales (our answerable minimum: mock 0.204
+  vs nomic 0.668) → thresholds are per model; never compare vectors across models.
+- Lexical (bag-of-words/hashing) vs semantic embeddings: the mock only matches shared words.
+- **Self-check:** why did "Can I pay my bill in instalments?" fail with the mock but work with nomic?
+
+### 26. RAG pipeline ⭐
+- Retrieve relevant passages → put them in the prompt → generate an answer grounded in them.
+- Our stages: guard → embed → top-k → threshold → prompt → generate → verify → audit.
+- Why RAG instead of fine-tuning: facts change (re-index in seconds), citations, no training,
+  works with small local models.
+- Failure modes: retrieval miss (wrong chunk), irrelevant context passed anyway, model
+  ignores/misparaphrases context, prompt injection inside documents.
+
+### 27. Chunking
+- Trade-off: small chunks = precise retrieval, little context; large = more context, diluted
+  embeddings. Strategies: fixed-size + overlap, recursive by separators, structure-aware
+  (ours: markdown sections), semantic.
+- Contextual headers ("Document — Section") help short chunks.
+
+### 28. Vector indexes (ANN) ⭐
+- Exact search = compare with every vector, O(n·d). ANN trades a little recall for speed.
+- **HNSW**: multi-layer proximity graph; great recall/speed, more memory, slower builds.
+  **IVFFlat**: k-means lists, probe a few; needs training data, cheaper memory.
+- Planner may ignore the index on tiny tables (seen: 42 rows → seq scan — correct).
+- Filters + ANN: filtering after the index scan can return < k rows (pgvector 0.8 iterative scans).
+
+### 29. Retrieval evaluation ⭐
+- **hit@k**: is the right item in the top k? **MRR**: mean of 1/rank of the right item.
+- Calibrating a threshold: compare score distributions of answerable vs unanswerable
+  questions; choose by the cost of each error (we chose recall-first).
+- Know your eval's blind spots (ours is document-level, small, single-author).
+
+### 30. LLM safety in practice
+- Input guardrails (refuse before the model), output guardrails (block bad answers),
+  grounding instructions, citation verification, no sensitive data in logs.
+- Prompt injection: instructions hidden in retrieved text; defend by treating context as
+  data, limiting who can add documents, and never letting the model take privileged actions.
+
 ## Coming next (study ahead)
-- **M4:** embeddings, cosine similarity, chunking strategies, ANN indexes (HNSW vs IVFFlat),
-  RAG pipeline, hallucination + grounding, retrieval evaluation (hit@k, MRR).
 - **M5:** agents = LLM + tools + loop; LangGraph state graphs, supervisor pattern, tool
   calling, human-in-the-loop, guardrails.
 - **M6:** structured extraction, schema validation of LLM output, retries, workflow engines.

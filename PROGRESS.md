@@ -144,4 +144,71 @@ Only verified facts. Every entry says what was run and what was observed.
   edited in the browser at the time).
 - CI still never run on GitHub. Not tested on mobile devices (only a narrow desktop pane).
 
-## Next: Milestone 4 — RAG administrative assistant (pgvector, embeddings, cited answers, refusal guardrail).
+## 2026-11-27 — Day 4 — Milestone 4: RAG admin assistant ✅
+
+### Built
+- `backend/knowledge_base/`: 8 synthetic policy documents for a fictional clinic (consistent
+  with the system: UTC hours, Jo Park's vaccination clinic, etc.). `evals/rag_eval.json`:
+  22 answerable questions (expected document), 6 out-of-scope, 19 guardrail cases.
+- `app/core/vector.py`: `vector(768)` column type without the `pgvector`/numpy packages
+  (psycopg binds/returns vectors as text — verified with a probe), JSON on SQLite; registered
+  for reflection so the drift test compares it.
+- `knowledge` module: section-based chunker (42 chunks, ≤120 words), idempotent ingestion
+  (content hash incl. chunker version + embedding-model id), removal sync, dimension check,
+  admin `POST /knowledge/reindex`, `GET /knowledge/documents`.
+- Migration `c41d7e9a2b55`: knowledge tables + HNSW `vector_cosine_ops` index.
+- Retrieval: PostgreSQL `ORDER BY embedding <=> :q LIMIT k` (HNSW-capable), SQLite exact scan;
+  filtered to the current embedding model.
+- `assistant` module: input guardrail (emergency / clinical / admin, before any model call) →
+  embed → top-4 → per-provider similarity threshold → grounded prompt (passages are data, not
+  instructions) → citation verification (invalid [n] stripped) → output guardrail (dosages,
+  "you should take", diagnoses) → audit event **without question/answer text**.
+- LLM layer: `chat_model_id`/`embedding_model_id`; mock now lexical with stopwords and an
+  extractive answerer; `get_llm` dependency (overridable in tests, cached per process).
+- `scripts/eval_rag.py` (hit@1/hit@k/MRR, score distributions, threshold sweep, guardrail
+  accuracy, optional answers) and `scripts/ingest_knowledge.py`.
+- Console: `/assistant` page (examples, pending state, answer with clickable citations,
+  sources with similarity, refusal styling, KB list, admin re-index). Root `app/error.tsx`.
+
+### Verification (observed)
+- Backend: SQLite `81 passed, 4 skipped`; PostgreSQL `85 passed`, coverage **93%** (run with
+  SQLAlchemy warnings as errors); ruff clean.
+- Frontend: `29 passed`; lint, typecheck, build clean (`/assistant` ◐).
+- pgvector probe: plain `"[1,2,3]"` string param inserts into `vector(3)`; results are `str`.
+- Drift negative control: a 512-dim model vs the 768-dim DB → `modify_type` reported.
+- Query plan (dev DB, 42 rows): planner picks Seq Scan (correct for tiny tables); with
+  `enable_seqscan=off` → `Index Scan using ix_knowledge_chunks_embedding_hnsw … Order By <=>`.
+- **Eval (evals/rag_eval.json):**
+
+  | Provider | hit@1 | hit@4 | MRR | answerable top score | out-of-scope top score |
+  |---|---|---|---|---|---|
+  | mock (lexical hashing) | 0.82 | 0.91 | 0.86 | ≥ 0.204 | ≤ 0.380 |
+  | ollama `nomic-embed-text` | 0.95 | 1.00 | 0.98 | ≥ 0.668 | ≤ 0.676 |
+
+  Guardrail classifier 19/19. Thresholds set to keep 100 % of answerable questions:
+  mock 0.20 (rejects 3/6 out-of-scope), Ollama 0.65 (rejects 4/6); the model's own
+  "couldn't find that" covers the rest (observed: "dental cleaning", "bring my dog").
+- Ollama answers (llama3.2, temperature 0): grounded and cited for all sampled questions;
+  latency 7.5–33 s per generated answer; refusals 0 ms; below-threshold questions ~0.1 s.
+  **One factual slip observed:** interpreter answer said the clinic "will arrange an
+  interpreter at least 48 hours before" (source: *request* 48 hours before).
+- Browser: Assistant page renders KB (8 docs / 42 chunks), example → answer with citation
+  link `#source-1` and sources (mock); pending state + latency hint shown with Ollama; the
+  Ollama answers were then checked via direct API calls (the tab was in use by the user).
+- Ingest idempotency on dev DB: second run `unchanged 8, chunks embedded 0`; switching to
+  Ollama `updated 8, chunks embedded 42`.
+
+### Problems found and fixed (learning/MISTAKES.md M-015 … M-018)
+- Drift test silently skipped the vector column (type unknown to reflection) → registered.
+- Document-level eval hid a chunk-level miss (mock answered an instalments question from the
+  self-pay passage) → documented; chunk-level labels are future work.
+- Console layout errors bypassed `(console)/error.tsx` → root `app/error.tsx`.
+- Lint: unused action parameter removed.
+
+### Not done / not verified
+- Eval set is small (22 + 6 + 19) and written by the same author as the documents — numbers
+  are indicative, not a benchmark. No answer-faithfulness metric (LLM-as-judge) yet.
+- No streaming of answers; no conversation memory; no hybrid (keyword + vector) search.
+- Ollama runs not automated in CI (CI uses the mock).
+
+## Next: Milestone 5 — LangGraph multi-agent orchestration (scheduling, knowledge, analytics agents).

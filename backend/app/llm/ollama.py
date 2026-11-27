@@ -4,7 +4,7 @@ from app.llm.base import ChatMessage, LLMProvider, LLMProviderError
 
 
 class OllamaProvider(LLMProvider):
-    """Local models through the Ollama HTTP API (no paid calls)."""
+    """Local models through the Ollama HTTP API (no paid calls, data stays on the machine)."""
 
     name = "ollama"
 
@@ -12,6 +12,14 @@ class OllamaProvider(LLMProvider):
         self.model = model
         self.embed_model = embed_model
         self._client = httpx.Client(base_url=base_url, timeout=timeout)
+
+    @property
+    def chat_model_id(self) -> str:
+        return f"ollama:{self.model}"
+
+    @property
+    def embedding_model_id(self) -> str:
+        return f"ollama:{self.embed_model}"
 
     def complete(self, messages: list[ChatMessage], *, temperature: float = 0.0) -> str:
         body = {

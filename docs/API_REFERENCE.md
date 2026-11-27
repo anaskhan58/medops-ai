@@ -50,6 +50,33 @@ The frontend's TypeScript types are generated from this API's OpenAPI document:
 | GET | `/appointments/{id}` | A S P | |
 | PATCH | `/appointments/{id}/status` | A S | `{status}`; allowed only `scheduled → completed | cancelled | no_show` else 422 |
 
+## Admin assistant & knowledge base (M4)
+| Method | Path | Roles | Description |
+|---|---|---|---|
+| POST | `/assistant/ask` | A S P | `{question (3–500 chars)}` → `AskResponse`. 503 if the embedding/LLM service is down |
+| GET | `/knowledge/documents` | A S P | indexed documents: slug, title, chunk_count, embedding_model, updated_at |
+| POST | `/knowledge/reindex` | A | sync `knowledge_base/` → `{embedding_model, added[], updated[], unchanged[], removed[], chunks_embedded}` |
+
+`AskResponse`:
+```json
+{
+  "query_id": "uuid",
+  "status": "answered | no_answer | refused_clinical | refused_emergency",
+  "answer": "You can pay through an interest-free payment plan of up to 6 monthly instalments. [1]",
+  "grounded": true,
+  "sources": [{"n": 1, "document_slug": "billing-and-insurance", "document_title": "Billing and Insurance",
+               "heading": "Billing and Insurance — Payment plans", "snippet": "…", "score": 0.6705, "cited": true}],
+  "model": "ollama:llama3.2",
+  "retrieval_top_score": 0.6705,
+  "min_score": 0.65,
+  "latency_ms": 10044
+}
+```
+- `refused_*`: no retrieval and no model call (`model: null`, `sources: []`).
+- `no_answer`: nothing scored ≥ `min_score`, or the model replied that the documents don't say.
+- `grounded: false` on an `answered` response = the model cited nothing valid; show with a warning.
+- `[n]` values in `answer` always refer to an entry in `sources` (invalid ones are stripped).
+
 ## Audit
 | Method | Path | Roles | Notes |
 |---|---|---|---|

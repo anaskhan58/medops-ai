@@ -108,6 +108,46 @@ Pure logic and components have 24 automated tests; the build enforces rendering 
 API contract is checked in CI. Full flows were verified manually in a real browser, including
 the stale-slot conflict. I'm explicit that automated E2E (Playwright) is still missing.
 
+## RAG design (M4)
+> "Why not LangChain / LlamaIndex?"
+
+The pipeline is about 300 lines and every step — guardrail, retrieval filter, threshold,
+prompt, citation check — is visible and unit-tested with a spy model. Frameworks speed up
+prototypes but hide prompts and control flow, which matters in a healthcare setting where I
+need to explain exactly why the assistant answered or refused. I'd adopt one if I needed many
+connectors or complex retrieval strategies.
+
+> "Regex guardrails? That's naive."
+
+They're the first layer, not the only one: deterministic, instant, testable (19/19 on the
+set), and they guarantee refused questions never reach a model. I know they miss paraphrases
+and can over-refuse. The next layer is a classifier or LLM judge; the output guardrail
+already catches dosage-like answers that slip through.
+
+> "Your eval has 22 questions. That's not evidence."
+
+Agreed — it's a regression check and calibration tool, not a benchmark, and I say so in the
+docs. It still caught real things: the threshold overlap, and (by inspection) a
+document-level false positive. With real usage logs I'd build a larger labelled set.
+
+> "Why a separate threshold per provider? Seems hacky."
+
+Cosine scores aren't comparable across embedding models — our answerable minimum was 0.204
+with the mock and 0.668 with nomic. A single number would be wrong for at least one of them.
+Each value comes from a measured sweep and is documented with the data.
+
+> "pgvector won't scale like a real vector database."
+
+At thousands or even low millions of vectors with HNSW it's fine, and it gives transactions,
+joins and one system to run. If retrieval traffic or vector count grew by orders of magnitude,
+I'd move vectors to a dedicated store behind the same `search()` interface.
+
+> "llama3.2 made a mistake in an answer. Why ship it?"
+
+It's the local default for a demo on a laptop, and I documented the slip. Citations let staff
+verify every answer against the source text, which the UI shows. For real use I'd evaluate a
+larger model and add faithfulness checks before trusting it unsupervised.
+
 ## Row lock vs exclusion constraint (original M1 answer)
 > "Why lock the provider row instead of a DB constraint?"
 

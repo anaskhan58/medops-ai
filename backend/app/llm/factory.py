@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 from app.core.config import Settings, get_settings
 from app.llm.base import LLMProvider
 from app.llm.mock import MockLLMProvider
@@ -8,10 +10,21 @@ def get_llm_provider(settings: Settings | None = None) -> LLMProvider:
     s = settings or get_settings()
     match s.llm_provider:
         case "mock":
-            return MockLLMProvider()
+            return MockLLMProvider(dimensions=s.embedding_dimensions)
         case "ollama":
             return OllamaProvider(
                 s.llm_base_url, s.llm_model, s.llm_embed_model, s.llm_timeout_seconds
             )
         case other:
             raise ValueError(f"unknown MEDOPS_LLM_PROVIDER {other!r} (expected mock | ollama)")
+
+
+@lru_cache
+def _default_provider() -> LLMProvider:
+    return get_llm_provider()
+
+
+def get_llm() -> LLMProvider:
+    """FastAPI dependency (tests override it). One provider instance per process,
+    so the Ollama HTTP client and its connection pool are reused."""
+    return _default_provider()

@@ -17,9 +17,11 @@ from app.core.deps import DbSession
 from app.core.errors import DomainError
 from app.core.events import event_bus
 from app.modules.analytics.router import router as analytics_router
+from app.modules.assistant.router import router as assistant_router
 from app.modules.audit import handlers as audit_handlers
 from app.modules.audit.router import router as audit_router
 from app.modules.identity.router import auth_router, users_router
+from app.modules.knowledge.router import router as knowledge_router
 from app.modules.patients.router import router as patients_router
 from app.modules.scheduling.router import appointments_router, providers_router
 
@@ -30,7 +32,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.app_name,
-        version="0.2.0",
+        version="0.4.0",
         description="Agentic healthcare operations platform. Synthetic data only; "
         "no diagnosis or treatment functionality.",
     )
@@ -55,6 +57,8 @@ def create_app() -> FastAPI:
         providers_router,
         appointments_router,
         analytics_router,
+        knowledge_router,
+        assistant_router,
         audit_router,
     ):
         app.include_router(router, prefix=API_PREFIX)

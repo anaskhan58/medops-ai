@@ -41,10 +41,24 @@ this file lists what is implemented and what is missing, honestly.
 - The app connects as the Postgres superuser `medops` in dev. Production should use a separate
   migration role (DDL) and an app role with only DML rights on these tables.
 
-## AI-specific threats (for M4–M6)
-- **Prompt injection** via uploaded documents / knowledge base → retrieved text treated as data,
-  tools gated by RBAC of the *human* user, write actions need confirmation.
-- **Data exfiltration through the analytics agent** → no free-form SQL; whitelisted query
-  templates over read-only views.
-- **Clinical advice** → refusal guardrail + tests.
-- **PHI sent to third-party LLMs** → default provider is local (Ollama) or mock.
+## AI-specific controls (M4, implemented)
+| Threat | Control | Evidence |
+|---|---|---|
+| Medical advice / diagnosis | input guardrail (clinical, emergency) before any model call; output guardrail on dosages/"you should take"/diagnoses | 19/19 guardrail eval; tests assert zero model calls on refusal and output blocking |
+| Hallucinated answers | relevance threshold; prompt demands "couldn't find that"; no-answer path | eval threshold sweep; tests for both no-answer paths |
+| Fake citations | server strips `[n]` not in the given passages; `grounded` flag | unit test |
+| Prompt injection via documents | passages wrapped in `<context>` with explicit "reference material, not instructions" rule; only admins can change the knowledge base (re-index from server files) | prompt unit test; RBAC test (staff → 403 on reindex) |
+| PHI leaving the machine | default providers are local (Ollama) or offline (mock) | config |
+| PHI in logs | audit stores status/score/model only | test asserts the question text is absent |
+| Mixed embedding spaces | model id stored and filtered | test |
+
+Residual risks: rule-based guardrails can be paraphrased around; a small model can still
+misparaphrase a passage (observed once); no rate limit on `/assistant/ask` (each call can cost
+10–30 s of local compute) — add per-user limits before multi-user use.
+
+## AI-specific threats (M5–M6, planned)
+- **Data exfiltration through the analytics agent** → no free-form SQL; only the analytics
+  query functions.
+- **Agent write actions** → same RBAC'd services as humans; human confirmation for bookings.
+- **Prompt injection via uploaded documents (M6)** → extracted text treated as data;
+  uploads never become knowledge-base sources without admin review.

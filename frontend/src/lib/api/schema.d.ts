@@ -56,6 +56,28 @@ export interface paths {
         patch: operations["change_status_api_v1_appointments__appointment_id__status_patch"];
         trace?: never;
     };
+    "/api/v1/assistant/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask
+         * @description Answer an administrative question from the clinic's policy documents, with citations.
+         *
+         *     Clinical and emergency questions are refused before any model call.
+         */
+        post: operations["ask_api_v1_assistant_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -121,6 +143,43 @@ export interface paths {
         get: operations["dashboard_summary_api_v1_dashboard_summary_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Documents */
+        get: operations["list_documents_api_v1_knowledge_documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reindex
+         * @description Admin only: sync the knowledge base from the server's knowledge_base/ folder.
+         */
+        post: operations["reindex_api_v1_knowledge_reindex_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -313,6 +372,38 @@ export interface components {
         AppointmentStatusUpdate: {
             status: components["schemas"]["AppointmentStatus"];
         };
+        /** AskRequest */
+        AskRequest: {
+            /** Question */
+            question: string;
+        };
+        /** AskResponse */
+        AskResponse: {
+            /** Answer */
+            answer: string;
+            /** Grounded */
+            grounded: boolean;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Min Score */
+            min_score: number | null;
+            /** Model */
+            model: string | null;
+            /**
+             * Query Id
+             * Format: uuid
+             */
+            query_id: string;
+            /** Retrieval Top Score */
+            retrieval_top_score: number | null;
+            /** Sources */
+            sources: components["schemas"]["Source"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "answered" | "no_answer" | "refused_clinical" | "refused_emergency";
+        };
         /** AuditLogOut */
         AuditLogOut: {
             /** Action */
@@ -378,10 +469,46 @@ export interface components {
             /** Upcoming 7D */
             upcoming_7d: components["schemas"]["DailyCount"][];
         };
+        /** DocumentOut */
+        DocumentOut: {
+            /** Chunk Count */
+            chunk_count: number;
+            /** Embedding Model */
+            embedding_model: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** IngestReportOut */
+        IngestReportOut: {
+            /** Added */
+            added: string[];
+            /** Chunks Embedded */
+            chunks_embedded: number;
+            /** Embedding Model */
+            embedding_model: string;
+            /** Removed */
+            removed: string[];
+            /** Unchanged */
+            unchanged: string[];
+            /** Updated */
+            updated: string[];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -548,6 +675,23 @@ export interface components {
              * Format: date-time
              */
             start_at: string;
+        };
+        /** Source */
+        Source: {
+            /** Cited */
+            cited: boolean;
+            /** Document Slug */
+            document_slug: string;
+            /** Document Title */
+            document_title: string;
+            /** Heading */
+            heading: string;
+            /** N */
+            n: number;
+            /** Score */
+            score: number;
+            /** Snippet */
+            snippet: string;
         };
         /** StatusCounts */
         StatusCounts: {
@@ -783,6 +927,39 @@ export interface operations {
             };
         };
     };
+    ask_api_v1_assistant_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_audit_logs_api_v1_audit_logs_get: {
         parameters: {
             query?: {
@@ -884,6 +1061,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+        };
+    };
+    list_documents_api_v1_knowledge_documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"][];
+                };
+            };
+        };
+    };
+    reindex_api_v1_knowledge_reindex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestReportOut"];
                 };
             };
         };

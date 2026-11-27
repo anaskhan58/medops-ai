@@ -21,6 +21,8 @@ backend/app
 │   ├── patients/         synthetic patient admin records
 │   ├── scheduling/       providers, appointments, availability
 │   ├── analytics/        read-only metric "query templates" + /dashboard/summary
+│   ├── knowledge/        policy documents, chunking, embeddings, vector search
+│   ├── assistant/        guardrails, grounded prompting, citations, evaluation
 │   └── audit/            audit log (event subscriber) + admin read API
 ├── llm/                  LLMProvider strategy: mock | ollama
 ├── models.py             imports all models (metadata registry)
@@ -73,6 +75,33 @@ transaction**. Trade-off: simple and atomic (audit row can never be missing for 
 change) but a slow handler slows the request, and handlers can't run on another machine.
 Evolution path (documented in DESIGN_DECISIONS.md): transactional **outbox** table + worker
 when we need async automations (M6) or multiple instances.
+
+## 4a. RAG admin assistant (implemented, M4)
+
+```mermaid
+flowchart TD
+    Q[Question from console] --> G{Input guardrail<br/>regex rules}
+    G -- emergency --> E[Emergency message<br/>no model call]
+    G -- clinical --> C[Refusal<br/>no model call]
+    G -- admin --> EMB[Embed question<br/>LLMProvider.embed]
+    EMB --> S[(knowledge_chunks<br/>vector 768 + HNSW<br/>WHERE embedding_model = current)]
+    S --> T{top score ≥ provider threshold?}
+    T -- no --> N[No answer - nothing relevant]
+    T -- yes --> P[Prompt: rules + numbered passages in context tags]
+    P --> L[LLMProvider.complete<br/>mock extractive / llama3.2]
+    L --> V[Verify: strip invalid citations,<br/>output guardrail, NOT_FOUND sentinel]
+    V --> R[Answer + sources + scores]
+    R --> A[(audit: status, grounded, top score —<br/>never the text)]
+```
+
+Ingestion (`scripts/ingest_knowledge.py` or admin `POST /knowledge/reindex`):
+`*.md` → section chunker → `embed(heading + text)` → replace that document's chunks → one
+transaction. Skips documents whose hash (text + chunker version) **and** embedding model are
+unchanged; deletes documents whose files disappeared.
+
+Key files: `app/core/vector.py`, `app/modules/knowledge/{chunking,service,models,router}.py`,
+`app/modules/assistant/{guardrails,prompts,service,evaluation,router}.py`,
+`app/llm/{base,mock,ollama,factory}.py`, `scripts/{ingest_knowledge,eval_rag}.py`.
 
 ## 4. AI layer (planned shape)
 ```mermaid

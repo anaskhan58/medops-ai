@@ -134,6 +134,16 @@ def provider_headers(client: TestClient, db: Session) -> dict[str, str]:
     return _token(client, "doc@test.example")
 
 
+@pytest.fixture
+def knowledge(db: Session):
+    """The real knowledge_base/ folder, ingested with the deterministic mock embeddings."""
+    from app.core.config import get_settings
+    from app.llm.mock import MockLLMProvider
+    from app.modules.knowledge.service import ingest_directory
+
+    return ingest_directory(db, Path(get_settings().knowledge_dir), MockLLMProvider())
+
+
 def future_weekday_at(hour: int, minute: int = 0, days_ahead: int = 7) -> datetime:
     """A weekday at least `days_ahead` days in the future, at the given UTC time."""
     day = datetime.now(UTC).date() + timedelta(days=days_ahead)

@@ -18,6 +18,16 @@ class LLMProvider(ABC):
 
     name: str
 
+    @property
+    @abstractmethod
+    def chat_model_id(self) -> str:
+        """Identifies the generation model, shown with every answer."""
+
+    @property
+    @abstractmethod
+    def embedding_model_id(self) -> str:
+        """Identifies the embedding space. Vectors from different ids must never be compared."""
+
     @abstractmethod
     def complete(self, messages: list[ChatMessage], *, temperature: float = 0.0) -> str: ...
 

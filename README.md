@@ -8,8 +8,8 @@ dashboard.
 > provide diagnosis or treatment recommendations.
 
 ## Status
-Milestones 1–3 of 7 complete — backend on PostgreSQL plus the admin console. See
-[ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md) for what is verified.
+Milestones 1–4 of 7 complete — backend on PostgreSQL, admin console, and a RAG admin
+assistant. See [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md) for what is verified.
 
 | Capability | Status |
 |---|---|
@@ -25,7 +25,8 @@ Milestones 1–3 of 7 complete — backend on PostgreSQL plus the admin console.
 | Next.js admin console: login, dashboard, patients, appointments, booking flow | ✅ M3 |
 | Backend-for-frontend auth (JWT in httpOnly cookie, never exposed to browser JS) | ✅ M3 |
 | Generated TypeScript API types + CI contract-drift check | ✅ M3 |
-| RAG administrative assistant | ⏳ M4 |
+| RAG admin assistant: pgvector + HNSW, cited answers, clinical/emergency refusal, eval set | ✅ M4 |
+| Local LLMs via Ollama (`llama3.2`, `nomic-embed-text`) or offline mock | ✅ M4 |
 | LangGraph multi-agent orchestration | ⏳ M5 |
 | Document intelligence + workflow automation | ⏳ M6 |
 
@@ -38,8 +39,14 @@ cd backend
 uv sync
 uv run alembic upgrade head            # create / update the schema
 uv run python -m app.seed --reset      # synthetic users, providers, patients, appointments
+uv run python scripts/ingest_knowledge.py   # index knowledge_base/*.md for the assistant
 uv run uvicorn app.main:app --reload   # API: http://127.0.0.1:8000/docs
 ```
+The assistant uses the offline **mock** provider by default (instant, lexical, no model). For
+real answers with local models: install [Ollama](https://ollama.com), `ollama pull llama3.2`
+and `ollama pull nomic-embed-text`, then set `$env:MEDOPS_LLM_PROVIDER = "ollama"` for **both**
+`scripts/ingest_knowledge.py` (re-embeds everything) and the API. Generated answers took
+7–33 s each on the development laptop.
 In a second terminal:
 ```powershell
 cd frontend
@@ -57,6 +64,7 @@ $env:MEDOPS_TEST_DATABASE_URL = "postgresql+psycopg://medops:medops@127.0.0.1:54
 uv run pytest --cov=app                         # full suite incl. concurrency tests
 cd ..\frontend ; npm test ; npm run lint ; npm run typecheck ; npm run build
 ```
+Assistant quality report: `uv run python scripts/eval_rag.py --provider mock` (or `ollama --answers`).
 
 > Windows note: if the repo sits under a very long path, compiled packages fail to load
 > (MAX_PATH). Set `$env:UV_PROJECT_ENVIRONMENT = "$HOME\.venvs\medops-ai"` first. See

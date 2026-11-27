@@ -91,6 +91,45 @@ change not propagated to the frontend fails the build. Cost: one codegen step to
 The API returns exact ratios; the UI formats. Rounding in both places double-rounds
 (22/201 = 10.945% → 0.1095 → "11.0%" instead of "10.9%"). Found by a unit test.
 
+## DD-020 Vectors in PostgreSQL (pgvector), not a separate vector database
+42 chunks today, maybe thousands later: well within pgvector. One database means joins with
+documents, transactional re-indexing, the same backups/RBAC, and nothing new to operate.
+Revisit at millions of vectors or when vector traffic must scale separately.
+
+## DD-021 Section-based chunking without overlap
+These policy documents are organised as short self-contained `##` sections, so a section is
+the natural answer unit. Oversized sections split at paragraph, then sentence, boundaries
+(≤120 words). A "Document — Section" header is prepended to the embedded text. Overlap
+mainly helps when chunks cut through running prose, which these don't. The chunker version
+is part of the content hash, so changing the logic forces a re-index.
+
+## DD-022 Rule-based input + output guardrails
+Deterministic, explainable, ~0 ms, and refused questions never reach a model (no PHI sent,
+no cost). Measured 19/19 on the guardrail set. Weaknesses: paraphrases can slip through and
+keywords can over-refuse ("Do you charge for treatment?"). Planned second layer: a small
+classifier or LLM judge — in addition to, not instead of, the rules.
+
+## DD-023 Per-provider similarity threshold, calibrated, recall-first
+Cosine scores are not comparable across embedding models (mock answerable ≥ 0.204 vs Ollama
+≥ 0.668), so thresholds are per provider. Both were set to keep 100 % of answerable eval
+questions; out-of-scope questions that pass are caught by the model's required
+"couldn't find that" sentinel. Re-calibrate whenever documents or models change.
+
+## DD-024 Never mix embedding spaces
+Every chunk stores its `embedding_model`; retrieval filters by the current provider's id;
+ingestion re-embeds a document when the model id changes. Comparing vectors from two models
+gives meaningless similarities without any error — this makes that impossible.
+
+## DD-025 Citations are verified, not trusted
+The model must cite `[n]`; the server strips any `[n]` outside the passages it was given and
+reports `grounded`. The UI links each citation to its source text. This does not prove the
+sentence is faithful to the passage (we observed one paraphrase slip with llama3.2) —
+faithfulness scoring is future work.
+
+## DD-026 Audit metadata, never content
+`assistant.asked` records status, grounded, source count, top score and model — not the
+question or answer, which may contain patient details typed by staff.
+
 ## DD-014 Local DB on 127.0.0.1:5433
 - 5433 avoids the natively installed PostgreSQL on 5432; binding to 127.0.0.1 keeps the dev DB
   off the network. URLs use `127.0.0.1`, not `localhost` (IPv6 `::1` stalled — MISTAKES M-006),

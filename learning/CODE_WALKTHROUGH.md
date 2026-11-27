@@ -191,3 +191,39 @@ sees the message *and* a slot list without the taken time. Verified in the brows
 renders exactly what the URL says, no client state library.
 **Status changes:** `status-actions.tsx` — one form, three submit buttons; the clicked
 button's `name="status" value=…` is what the server receives.
+
+---
+## Feature 10 — Knowledge base: chunking, ingestion, vector search (M4) ⭐
+**What:** turns `knowledge_base/*.md` into searchable, embedded passages in PostgreSQL.
+**Business problem:** front-desk staff need policy answers instantly and consistently.
+**Data flow:** `ingest_directory` → for each file: hash(chunker version + text) → skip if hash
+and embedding model unchanged → `chunk_markdown` → `llm.embed(heading + text)` → dimension
+check → replace chunks → one commit + `knowledge.reindexed` event. Removed files → delete
+(cascade). `search` → PG: `ORDER BY embedding <=> CAST(:q AS vector) LIMIT k` filtered by
+`embedding_model`; SQLite: Python cosine scan.
+**Key code:** `core/vector.py` (`PgVector` UserDefinedType: list ↔ "[...]" text; `EmbeddingVector`
+TypeDecorator picks vector vs JSON per dialect; registered in `ischema_names` for reflection),
+`knowledge/chunking.py`, `knowledge/service.py`, migration `c41d7e9a2b55`.
+**Complexity:** ingest O(total words) + one embedding call per document; search exact O(n·d)
+on SQLite, ~O(log n) HNSW on PG.
+**Failure scenarios:** embedding server down → 503; wrong dimension → clear error, nothing
+written; switching models without re-ingest → search returns nothing (by design) instead of
+garbage.
+**Alternatives:** LangChain loaders/splitters, a vector DB, hybrid BM25 + vector with RRF.
+
+---
+## Feature 11 — Admin assistant: guarded, grounded, cited answers (M4) ⭐
+**What:** `POST /assistant/ask` + `/assistant` page.
+**Pipeline (`assistant/service.ask`):** `classify_question` (regex: emergency → clinical →
+admin) → embed → `search(k=4)` → keep passages ≥ `min_score_for(llm)` → none? `no_answer`
+(no model call) → `build_messages` (system rules + `<context>[1] heading\ntext…</context>`) →
+`llm.complete(temperature=0)` → `extract_citations` (strip `[n]` outside 1..k) →
+`answer_looks_clinical` → NOT_FOUND sentinel → response + audit (metadata only).
+**Why this shape:** cheapest checks first (regex 0 ms, retrieval ~ms, LLM 10–30 s); each
+stage independently testable with `SpyLLM`.
+**Observed quality:** Ollama hit@1 0.95; answers grounded with citations; one paraphrase
+slip; 7.5–33 s latency. Mock: instant, lexical, sometimes picks the wrong passage.
+**Debugging:** response carries `retrieval_top_score`, `min_score`, sources with scores and
+`cited` flags — enough to tell "retrieval failed" from "generation failed".
+**Scalability:** generation dominates; options: streaming responses, smaller/faster or hosted
+models, caching answers to frequent questions, a job queue for heavy load.

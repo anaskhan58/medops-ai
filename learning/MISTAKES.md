@@ -114,6 +114,32 @@ Real problems hit while building, with root cause and fix. Great STAR-format int
 - `get_page_text` right after navigation returned only headings — the Suspense content hadn't
   streamed yet. Not a bug; wait for the content (or check the DOM) before concluding.
 
+## M-015 The drift test was blind to the vector column (Day 4)
+- **Symptom:** tests passed, but with `SAWarning: Did not recognize type 'vector'`.
+- **Root cause:** SQLAlchemy reflection didn't know pgvector's type, reflected it as NullType,
+  and Alembic skipped comparing it — the drift test could not detect a dimension change.
+- **Fix:** register `PgVector` in the PostgreSQL dialect's `ischema_names`; run the suite with
+  `-W error::sqlalchemy.exc.SAWarning`; negative control: a 512-dim model is now reported.
+- **Lesson:** warnings in test output are often silent false negatives. Treat them as failures.
+
+## M-016 A "hit" that was actually a miss (Day 4)
+- The eval counted "Can I pay my bill in instalments?" as hit@1 for the mock because the
+  right **document** ranked first — but the retrieved **passage** was about self-pay
+  estimates, so the answer was wrong. Seen only by trying it in the UI.
+- **Lesson:** know your metric's granularity. Next step: label expected sections, not just
+  documents. Also: always read real outputs, not only aggregate numbers.
+
+## M-017 Layout errors skip the segment's own error.tsx (Day 4)
+- With the API briefly down, the console showed Next.js's bare "This page couldn't load"
+  instead of my error panel. The failing call was in the console **layout** (user menu);
+  `(console)/error.tsx` only wraps that segment's pages/children. Added `app/error.tsx`.
+
+## M-018 Small model, small slip (Day 4, observed, not fixed)
+- llama3.2 (3B) turned "request an interpreter at least 48 hours before" into "the clinic
+  will arrange an interpreter at least 48 hours before". Citations were correct; the wording
+  wasn't. Citation checks can't catch this — faithfulness evaluation (or a larger model) can.
+  Recorded as a known limitation instead of hiding it.
+
 ## M-007 (not a bug — a verification habit) Would the race test catch the bug? (Day 2)
 - The concurrency tests passed first time, which proves nothing on its own. Dropping the
   patient constraint and re-running showed 5/5 bookings succeeding in 15/15 trials — so the

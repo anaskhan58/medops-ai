@@ -19,3 +19,9 @@ class ConflictError(DomainError):
 
 class BusinessRuleError(DomainError):
     status_code = 422
+
+
+class ServiceUnavailableError(DomainError):
+    """A dependency (e.g. the LLM server) is down or timed out."""
+
+    status_code = 503

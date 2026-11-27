@@ -28,6 +28,16 @@ SDE / AI-engineering interviews.
 - Datetimes are timezone-aware UTC everywhere (`UTCDateTime` column type rejects naive values).
 - No PHI values in audit logs or application logs — field names / ids only.
 
+## AI / RAG rules
+- Guardrails run **before** retrieval or any model call; never send refused questions to a model.
+- Retrieval always filters by the current `embedding_model_id`; never compare vectors from
+  different embedding models. Switching provider ⇒ run `scripts/ingest_knowledge.py`.
+- Never log or audit question/answer text (may contain patient details).
+- Similarity thresholds are per provider and calibrated with `scripts/eval_rag.py`; re-run the
+  eval and update `DEFAULT_MIN_SCORE` (with the numbers) when documents or models change.
+- Report eval numbers exactly as printed; never round up or extrapolate.
+- Tests use the mock provider (override `get_llm`); Ollama is for manual eval only.
+
 ## Frontend rules (`frontend/`)
 - Read `frontend/AGENTS.md` and the bundled docs in `node_modules/next/dist/docs/` before
   using a Next.js API: v16 differs from older tutorials.

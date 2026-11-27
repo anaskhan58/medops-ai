@@ -12,8 +12,12 @@ copy .env.example .env                  # optional; defaults point at the Compos
 uv sync
 uv run alembic upgrade head
 uv run python -m app.seed --reset
+uv run python scripts/ingest_knowledge.py      # index the assistant's documents
 uv run uvicorn app.main:app --reload --port 8000
 ```
+Using local models: start Ollama with `llama3.2` and `nomic-embed-text` pulled, set
+`MEDOPS_LLM_PROVIDER=ollama` for both the ingest script and the API (uvicorn also accepts
+`--env-file`). Changing provider requires re-running the ingest script.
 Check: `GET http://127.0.0.1:8000/health` → `"status":"ok"` and the current `schema_revision`.
 
 Frontend (second terminal):
@@ -37,7 +41,8 @@ docker compose down -v                                      # stop AND delete al
 
 ## Release procedure (target)
 1. Build images (M7: backend multi-stage Dockerfile, `uv sync --frozen --no-dev`, non-root).
-2. Run `alembic upgrade head` **once**, as its own step, with a migration DB role.
+2. Run `alembic upgrade head` **once**, as its own step, with a migration DB role; then
+   `scripts/ingest_knowledge.py` (idempotent) if documents or the embedding model changed.
 3. Roll out app instances (they never change the schema).
 4. Verify `/health` revision matches the expected head.
 
