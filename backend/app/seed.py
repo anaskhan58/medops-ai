@@ -17,11 +17,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-import app.models  # noqa: F401
+import app.main  # noqa: F401  (registers models + event handlers: audit, outbox)
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.security import hash_password
 from app.core.types import utcnow
+from app.llm.mock import MockLLMProvider
+from app.modules.documents import service as documents
 from app.modules.identity.models import Role, User
 from app.modules.patients.models import Patient
 from app.modules.scheduling.models import Appointment, AppointmentStatus, Provider, VisitType
@@ -155,12 +157,55 @@ def seed(db: Session, rng: random.Random) -> dict[str, int]:
                 )
     db.add_all(appointments)
     db.commit()
+    docs = _documents(db, patients[:3])
     return {
         "users": 3,
         "providers": len(providers),
         "patients": len(patients),
         "appointments": len(appointments),
+        "documents": docs,
     }
+
+
+def _documents(db: Session, patients: list[Patient]) -> int:
+    """Three synthetic inbox documents, processed by the real pipeline (rules only).
+
+    They go through documents.upload, so they also land in the outbox: run the worker
+    (or Automation > Run now) to see the review tasks appear.
+    """
+    a, b, c = patients
+    staff = db.scalar(select(User).where(User.role == Role.STAFF))
+    samples = [
+        (
+            "referral-dermatology.txt",
+            "REFERRAL LETTER\n"
+            f"Patient name: {a.first_name} {a.last_name}\n"
+            f"Date of birth: {a.date_of_birth:%d %B %Y}\n"
+            f"MRN: {a.mrn}\n"
+            "Referring clinician: Dr. Leon Hart (synthetic)\n"
+            "Requested specialty: Dermatology\n"
+            "Urgency: routine\n",
+        ),
+        (
+            "insurance-card.txt",
+            "Insurance coverage details\n"
+            f"Patient name: {b.first_name} {b.last_name}\n"
+            f"Date of birth: {b.date_of_birth.isoformat()}\n"
+            "Insurer: Northwind Health Mutual (synthetic)\n"
+            "Member ID: NWH-558812\n"
+            "Valid until: 31 December 2027\n",
+        ),
+        (
+            "contact-change.txt",
+            "Change of contact details\n"
+            f"Patient name: {c.first_name} {c.last_name}\n"
+            f"MRN: {c.mrn}\n"
+            "New phone: +1 555 0100 777\n",
+        ),
+    ]
+    for filename, text in samples:
+        documents.upload(db, filename, text, MockLLMProvider(), staff)
+    return len(samples)
 
 
 def _delete_all_rows(db: Session) -> None:

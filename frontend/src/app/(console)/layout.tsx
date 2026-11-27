@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
-import { NavLinks } from "@/components/nav-links";
+import { NavLinkList, NavLinks } from "@/components/nav-links";
 import { Skeleton } from "@/components/ui";
 import { UserMenu } from "@/components/user-menu";
 
@@ -19,7 +19,9 @@ export default function ConsoleLayout({ children }: { children: ReactNode }) {
           </Link>
           <p className="mt-0.5 text-xs text-slate-400">Operations console</p>
         </div>
-        <NavLinks />
+        <Suspense fallback={<NavLinkList />}>
+          <NavLinks />
+        </Suspense>
         <div className="mt-auto border-t border-slate-800 p-4">
           <Suspense fallback={<Skeleton className="h-9 bg-slate-800" />}>
             <UserMenu />
@@ -32,7 +34,9 @@ export default function ConsoleLayout({ children }: { children: ReactNode }) {
           <Suspense fallback={<Skeleton className="h-9" />}>
             <UserMenu tone="light" />
           </Suspense>
-          <NavLinks orientation="horizontal" />
+          <Suspense fallback={<NavLinkList orientation="horizontal" />}>
+            <NavLinks orientation="horizontal" />
+          </Suspense>
         </header>
         <p className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900 md:px-8">
           Synthetic demo data · administrative operations only · no diagnosis or treatment advice

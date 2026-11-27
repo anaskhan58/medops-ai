@@ -10,6 +10,8 @@ const LINKS = [
   { href: "/patients", label: "Patients" },
   { href: "/assistant", label: "Assistant" },
   { href: "/agent", label: "Agent" },
+  { href: "/documents", label: "Documents" },
+  { href: "/tasks", label: "Tasks" },
 ];
 
 /** The most specific matching link wins, so /appointments/new doesn't also light up /appointments. */
@@ -19,9 +21,17 @@ export function activeHref(pathname: string): string | undefined {
     .sort((a, b) => b.length - a.length)[0];
 }
 
-export function NavLinks({ orientation = "vertical" }: { orientation?: "vertical" | "horizontal" }) {
-  const pathname = usePathname();
-  const active = activeHref(pathname);
+type Orientation = "vertical" | "horizontal";
+
+/**
+ * The pathname is runtime data on dynamic routes (/documents/[id]), so the layout renders
+ * this inside <Suspense> with <NavLinkList /> (no highlight) as the prerendered fallback.
+ */
+export function NavLinks({ orientation = "vertical" }: { orientation?: Orientation }) {
+  return <NavLinkList orientation={orientation} active={activeHref(usePathname())} />;
+}
+
+export function NavLinkList({ orientation = "vertical", active }: { orientation?: Orientation; active?: string }) {
   const vertical = orientation === "vertical";
 
   return (

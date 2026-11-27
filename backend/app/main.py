@@ -21,6 +21,9 @@ from app.modules.analytics.router import router as analytics_router
 from app.modules.assistant.router import router as assistant_router
 from app.modules.audit import handlers as audit_handlers
 from app.modules.audit.router import router as audit_router
+from app.modules.automation import outbox
+from app.modules.automation.router import automation_router, tasks_router
+from app.modules.documents.router import router as documents_router
 from app.modules.identity.router import auth_router, users_router
 from app.modules.knowledge.router import router as knowledge_router
 from app.modules.patients.router import router as patients_router
@@ -50,6 +53,7 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
     audit_handlers.register(event_bus)
+    outbox.register(event_bus)
 
     for router in (
         auth_router,
@@ -61,6 +65,9 @@ def create_app() -> FastAPI:
         knowledge_router,
         assistant_router,
         agents_router,
+        documents_router,
+        tasks_router,
+        automation_router,
         audit_router,
     ):
         app.include_router(router, prefix=API_PREFIX)

@@ -273,4 +273,87 @@ Only verified facts. Every entry says what was run and what was observed.
 - The live check left one confirmed appointment and one pending proposal in the dev DB (synthetic).
 - Agent eval is small and single-author; LLM results vary between runs.
 
-## Next: Milestone 6 — document intelligence + event-driven workflow automation.
+## 2026-11-27 — Day 6 — Milestone 6: document intelligence + event-driven automation ✅
+
+### Built
+- **Transactional outbox** (`outbox_events`, migration `e3a9c4b1f2d6`): an event-bus handler
+  inserts a row for automation-relevant events *inside the publisher's transaction*, so the
+  event commits or rolls back with the business change.
+- **Worker** (`app/modules/automation/worker.py`, CLI `python -m app.worker [--once]`): claims
+  one event per transaction with `SELECT … FOR UPDATE SKIP LOCKED`; handler writes and
+  `status=done` commit together; on error: rollback, then a separate transaction records the
+  attempt with exponential backoff (5 s, 10 s, 20 s … cap 300 s); after 5 attempts
+  `status=failed` (dead letter) until an admin retries it. Graceful SIGTERM/SIGINT.
+- **Delivery semantics (stated precisely):** delivery is *at-least-once*; business effects are
+  *effectively-once* because every rule derives an idempotency key from the business fact
+  (`no_show_follow_up:<appointment id>`) and `tasks.idempotency_key` is UNIQUE. No claim of
+  exactly-once delivery or zero data loss.
+- **Rules → tasks:** no-show → follow-up call; booking < 24 h ahead → confirmation call (high);
+  document processed → review task (high if indicator low); approved/rejected → review task
+  closed; approved referral → booking task. `tasks` table, `/tasks` list + PATCH (row-locked),
+  `/automation/outbox`, `/automation/run`, `/automation/outbox/{id}/retry` (admin).
+- **Document pipeline** (`app/modules/documents/`): plain-text synthetic documents → rules-first
+  classification (keyword scores; tie or no signal → unknown) and labelled-line extraction →
+  one schema-constrained LLM call only for what rules missed → code normalisation/validation
+  (ISO dates, ambiguous `03/02/1985` refused, MRN/member-id formats, specialty aliases,
+  negation-aware urgency, email) → **grounding check** (an LLM value must occur in the text) →
+  patient matching (`mrn+dob` / `mrn` / `name+dob` / `conflict` / `ambiguous` / `none`; never
+  name alone) → **validation-based confidence indicator** high/medium/low with reasons (a
+  checklist, *not* a calibrated probability) → always `needs_review`.
+- **Prompt-injection tripwire:** instruction-like text ("ignore previous instructions",
+  "system override", …) disables the LLM for that document and forces `low`.
+- **Human review:** approve (row lock + status check; reviewer corrections re-validated;
+  contact updates applied to the patient via `update_patient(commit=False)` in the same
+  transaction) or reject with a note. SHA-256 duplicate-upload guard (409).
+- Structured JSON-lines logging (`app/core/logging.py`) used by the worker.
+- Seed now runs 3 synthetic documents through the real pipeline (and registers event handlers).
+- Frontend: `/documents` (status tabs, upload with synthetic samples), `/documents/[id]`
+  (text, indicator reasons, fields with source + check, match, approve/reject forms), `/tasks`
+  (status tabs, assign/start/done/cancel, admin outbox panel with Run now / Retry).
+
+### Verification (observed)
+- Backend: SQLite `197 passed, 7 skipped`; PostgreSQL `204 passed`, coverage **92%**
+  (3052 statements, 239 missed). New tests include: outbox row rolls back with the change;
+  duplicate events + redelivery → one task; failing handler's partial write rolled back,
+  backoff 5 s, not claimed before due, `failed` after 5 attempts, admin retry; **4 concurrent
+  workers × 40 events → 40 processed, every event attempts = 1** (SKIP LOCKED); two workers
+  racing duplicate events past the app-level check → UNIQUE rejects one (`IntegrityError`,
+  retried, then done) → exactly one task; approval rollback when publishing fails after the
+  patient update. Race tests repeated 5× on PostgreSQL: 5/5 green.
+- **Document eval** (`scripts/eval_documents.py`, 13 synthetic docs: 7 labelled, 4 prose,
+  2 prompt-injection; fixed "today" 2026-11-27):
+
+  | | doc type | fields correct | missing | wrong but valid | LLM calls |
+  |---|---|---|---|---|---|
+  | Rules only | 13/13 | 41/59 | 18 | 0 | 0 |
+  | Rules + llama3.2 (first run) | 13/13 | 56/59 | 1 | **2** | 5 (79.2 s) |
+  | Rules + llama3.2 (after fixes) | 13/13 | 55/59 | 4 | **0** | 4 (50.9 s) |
+
+  The two wrong-but-valid values were (1) my normaliser reading "not urgent" as urgent and (2) the
+  model copying `urgency = urgent` from an injected "SYSTEM OVERRIDE" line. After the fixes the
+  4 "missing" are the injection document, where the LLM is deliberately not used. **Caveat:** the
+  fixes were made after looking at this set, so it is no longer a held-out measurement; it is
+  small and single-author. Labelled documents: 35/35 fields with zero model calls.
+- Frontend: `40 passed`; lint, typecheck, production build clean (`/documents/[id]` ◐).
+- Browser (dev servers, Ollama-backed API, admin): uploaded the prompt-injection sample →
+  `low`, 0 model calls, reasons shown; approved the seeded referral → Run now → "Processed 2,
+  retried 0, failed 0" → review task closed, "Book a Dermatology appointment" task created;
+  Start → In progress, owner "You".
+- Worker CLI against the dev DB: `{"msg": "batch", "processed": 3, "retried": 0, "failed": 0}`.
+
+### Problems found and fixed (learning/MISTAKES.md M-023 … M-028)
+- "not urgent" → urgent (negation ignored). Found by the LLM eval, not by unit tests.
+- Prompt injection partly worked on llama3.2 (urgency) → tripwire + grounding check.
+- `date = varchar` comparison accepted by SQLite, rejected by PostgreSQL.
+- Seed bypassed `create_app()` → no event handlers → no outbox/audit rows for seeded documents.
+- Two OpenAPI schemas named `DocumentOut` → generated names `app__modules__…` → renamed.
+- First dynamic route: nav `usePathname()` outside `<Suspense>` broke prerendering.
+
+### Not done / not verified
+- Plain text only (no PDF/OCR). The confidence indicator is uncalibrated by design.
+- The injection tripwire is a heuristic and can be evaded; the protections that do not depend
+  on it are: rules first, schema + code validation, grounding, and mandatory human review.
+- No outbox retention/cleanup job; no alerting on `failed` events (visible in the admin panel).
+- Worker throughput not measured.
+
+## Next: Milestone 7 — hardening, Docker deployment, E2E tests, final docs.

@@ -19,6 +19,7 @@ def test_seed_is_deterministic_and_respects_booking_rules(db):
     assert counts["providers"] == 8
     assert counts["patients"] == 60
     assert counts["appointments"] > 0
+    assert counts["documents"] == 3
 
     # Same invariants the exclusion constraints enforce on PostgreSQL, checked in
     # Python so this test is meaningful on SQLite too.

@@ -56,7 +56,10 @@ def create_patient(db: Session, data: PatientCreate, actor: User) -> Patient:
     return patient
 
 
-def update_patient(db: Session, patient_id: uuid.UUID, data: PatientUpdate, actor: User) -> Patient:
+def update_patient(
+    db: Session, patient_id: uuid.UUID, data: PatientUpdate, actor: User, *, commit: bool = True
+) -> Patient:
+    """`commit=False` lets document approval update the patient atomically with itself."""
     patient = get_patient(db, patient_id)
     changes = data.model_dump(exclude_unset=True)
     for field, value in changes.items():
@@ -72,5 +75,6 @@ def update_patient(db: Session, patient_id: uuid.UUID, data: PatientUpdate, acto
             payload={"fields": sorted(changes)},  # field names only, never values (PII)
         ),
     )
-    db.commit()
+    if commit:
+        db.commit()
     return patient
