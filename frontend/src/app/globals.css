@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* The console is designed light-only; tell the browser so native controls match. */
+html {
+  color-scheme: light;
+}

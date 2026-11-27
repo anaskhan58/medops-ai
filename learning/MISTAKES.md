@@ -2,6 +2,9 @@
 
 Real problems hit while building, with root cause and fix. Great STAR-format interview stories.
 
+> Note (Day 3): Node.js did **not** hit the MAX_PATH problem from M-001 in the same folder —
+> Node's module loader uses `\\?\`-prefixed long paths, Python's DLL loading does not.
+
 ## M-001 `DLL load failed ... The filename or extension is too long` (Day 1)
 - **Symptom:** `pytest` crashed importing SQLAlchemy's compiled `_collections_cy` module.
 - **Root cause:** Windows MAX_PATH (260 chars). The project lives in a deeply nested folder, so
@@ -76,6 +79,40 @@ Real problems hit while building, with root cause and fix. Great STAR-format int
 - **Lessons:** (1) import-time side effects (global engine) make import order matter — a reason
   many codebases use an app factory / lazy engine; (2) destructive operations must verify the
   real target, not the intended one; (3) the guard paid for itself the first time it ran.
+
+## M-009 Double rounding: "11.0%" vs "10.9%" (Day 3)
+- **Symptom:** a unit test expecting `formatPercent(0.1095) === "11.0%"` got `"10.9%"`.
+- **Root cause (two layers):** the true no-show rate was 22/201 = 0.109452… The API rounded
+  to 4 dp (0.1095), the UI rounded to 1 dp. Mathematically 10.945% → **10.9%** is right; my
+  expectation was the double-rounded answer. (And 0.1095 isn't exact in binary floating point —
+  it's 0.10949999…, which is why `toFixed` happened to give the correct result here.)
+- **Fix:** API returns exact ratios; UI rounds once. Test now uses `22 / 201`.
+- **Lesson:** when a test fails, ask which side is wrong. Rounding is presentation.
+
+## M-010 `new Date()` during prerendering (Day 3)
+- **Symptom:** dev server log: *Route "/appointments": Next.js encountered the unstable value
+  `new Date()` while prerendering.* The production build had passed.
+- **Root cause:** with Cache Components, code before any request-time access may run at
+  prerender; "today" would be frozen at build time.
+- **Fix:** `await connection()` before reading the clock (booking page too, for safety).
+- **Lesson:** check server logs after a browser walkthrough — a green build isn't the end.
+
+## M-011 Self-inflicted dev errors from edit order (Day 3)
+- `formatHours is not defined` / `connection is not defined` flashed in the dev server because
+  I added the *usage* in one edit and the *import* in the next; hot reload compiled in between.
+  Lesson: imports first (now in CLAUDE.md). Not a code bug — but the user may have seen it.
+
+## M-012 npm ERESOLVE installing Vitest (Day 3)
+- Scaffold pinned `@types/node@^20`; Vitest 5 peer-requires ≥22. Fixed by matching the types to
+  the real runtime (Node 24), **not** with `--legacy-peer-deps` (which hides real conflicts).
+
+## M-013 HTML `pattern` silently ignored (Day 3)
+- Browsers compile `pattern` with the regex `v` flag, where `(` `)` inside `[...]` must be
+  escaped; an invalid pattern is ignored (no validation at all). Escaped them.
+
+## M-014 Reading the page before streaming finished (Day 3, verification)
+- `get_page_text` right after navigation returned only headings — the Suspense content hadn't
+  streamed yet. Not a bug; wait for the content (or check the DOM) before concluding.
 
 ## M-007 (not a bug — a verification habit) Would the race test catch the bug? (Day 2)
 - The concurrency tests passed first time, which proves nothing on its own. Dropping the

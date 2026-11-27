@@ -120,9 +120,56 @@ why in-memory DB tests can lie (SQLite ≠ Postgres).
 - `threading.Barrier` to line threads up; one session/connection per thread; assert on the
   *distribution* of outcomes; **negative control** to prove the test can fail.
 
+## Milestone 3
+
+### 18. React essentials ⭐
+- Components = functions of props → UI. State (`useState`), effects (`useEffect`), keys in
+  lists, controlled vs uncontrolled inputs (`defaultValue`).
+- React 19 **actions**: `<form action={fn}>`; `useActionState(action, initial)` →
+  `[state, formAction, pending]` for inline errors and disabled buttons without extra libraries.
+- **In code:** `login-form.tsx`, `booking-form.tsx`, `status-actions.tsx`.
+
+### 19. Next.js App Router (v16) ⭐
+- **Server Components** (default): run on the server, can be `async`, can read cookies/API,
+  ship zero JS. **Client Components** (`"use client"`): interactivity, hooks, run in browser.
+- **Server Actions** (`"use server"`): functions the browser can call via forms; run on the
+  server; here they are the only mutation path.
+- `searchParams`/`cookies()` are **async** (Promises) in v15+.
+- **Proxy** (`proxy.ts`, formerly Middleware): runs before every request; keep it cheap.
+- Route groups `(console)` share a layout without affecting the URL.
+- `error.tsx` boundaries get `{ error, retry }` in v16.
+- **Self-check:** why is `UserMenu` a Server Component but `NavLinks` a Client Component?
+
+### 20. Rendering & caching: Cache Components / Partial Prerendering ⭐
+- Static shell prerendered at build; runtime data streams in via `<Suspense>`.
+- Runtime data = cookies, headers, searchParams, uncached fetches, `new Date()`/`Math.random()`.
+- `await connection()` = "from here on, request time only".
+- `"use cache"` caches results — deliberately **not** used for patient data.
+- **Self-check:** what would go wrong if `new Date()` ran during prerendering? (the "today"
+  baked into the shell at build time)
+
+### 21. Web auth & browser security ⭐
+- Token storage: `localStorage` (readable by any injected script) vs `httpOnly` cookie
+  (invisible to JS). Cookie flags: `HttpOnly`, `Secure`, `SameSite=Lax|Strict|None`, `Max-Age`.
+- **XSS** (attacker runs JS in your page) vs **CSRF** (attacker's site makes your browser send a
+  request with your cookies). SameSite + same-origin checks defeat classic CSRF.
+- **Open redirect**: `?next=https://evil` after login → phishing. Validate to same-site paths.
+- **BFF pattern**: the web server holds the session and calls APIs on the user's behalf.
+
+### 22. Type-safe API contracts
+- OpenAPI = machine-readable API description (FastAPI generates it from Pydantic).
+- Codegen (`openapi-typescript`) → TS types; CI regenerate-and-diff catches drift.
+- Alternatives: tRPC, GraphQL codegen, hand-written types (drift risk).
+
+### 23. Numbers in UIs
+- Floating point (0.1095 is stored as 0.10949999…), `toFixed` behaviour, **double rounding**.
+  Rule: keep full precision until the final display step.
+
+### 24. Frontend testing
+- Unit (pure functions), component (render + query DOM like a user), E2E (real browser).
+- Testing Library principle: query by visible text/role, not implementation details.
+
 ## Coming next (study ahead)
-- **M3:** React (state, effects, props), Next.js App Router (server vs client components),
-  TypeScript basics, fetching + auth token storage (cookie vs localStorage trade-offs).
 - **M4:** embeddings, cosine similarity, chunking strategies, ANN indexes (HNSW vs IVFFlat),
   RAG pipeline, hallucination + grounding, retrieval evaluation (hit@k, MRR).
 - **M5:** agents = LLM + tools + loop; LangGraph state graphs, supervisor pattern, tool

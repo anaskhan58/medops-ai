@@ -105,7 +105,63 @@ flowchart LR
 Implemented (M2): `db` service. Target (M7): add `backend` and `frontend` images to the same
 Compose file. No Redis until a feature needs cross-process state.
 
-## 6. Analytics as query templates
+## 6. Frontend: Next.js backend-for-frontend (M3)
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant P as proxy.ts
+    participant N as Next.js server (RSC + Server Actions)
+    participant F as FastAPI
+    B->>P: GET /appointments (cookie medops_session?)
+    alt no cookie
+        P-->>B: 307 /login?next=/appointments
+    else cookie present (optimistic)
+        P->>N: continue
+        N-->>B: static shell (nav, headings, skeletons) immediately
+        N->>F: GET /api/v1/appointments (Authorization: Bearer <JWT from httpOnly cookie>)
+        F-->>N: JSON (RBAC enforced here)
+        N-->>B: streamed table HTML replaces the skeleton
+    end
+    B->>N: Server Action bookAppointment(form)
+    N->>F: POST /api/v1/appointments
+    alt 201
+        N-->>B: redirect /appointments?booked=<id>
+    else 409
+        N-->>B: {error} + refresh() → re-rendered availability
+    end
+```
+
+**Key properties**
+- **The browser never holds the JWT** and never calls FastAPI. XSS can't read the token
+  (`httpOnly`); no CORS surface; the API address stays server-side.
+- **Three layers of auth**: `proxy.ts` (cheap cookie-presence redirect) → `apiFetch`
+  (401 → `/login?reason=expired`) → FastAPI RBAC (the real gate). UI role checks
+  (`lib/roles.ts`) only hide buttons.
+- **Static shell + streaming (Cache Components / PPR)**: page frames are prerendered at
+  build; every per-user part (cookies, `searchParams`, API data, the clock) is inside
+  `<Suspense>` and streams at request time. Build marks all console routes `◐`.
+  Patient data is never `"use cache"`d (freshness + no cross-user sharing).
+- **URL is the state**: search, filters, pagination and booking steps are query params,
+  driven by plain `GET` forms and links (work without JS, shareable, back button works).
+  Only mutations use Server Actions + `useActionState` for inline errors/pending state.
+- **Contract**: `backend/scripts/export_openapi.py` → `frontend/openapi.json` →
+  `openapi-typescript` → `src/lib/api/schema.d.ts`; CI fails if regeneration changes them.
+
+```
+frontend/src
+├── proxy.ts                    optimistic auth redirect
+├── lib/api/{client,errors,types,schema.d.ts}   server-only fetch gateway + generated types
+├── lib/{session,dal}.ts        httpOnly cookie, cached current user (server-only)
+├── lib/{format,dates,navigation,roles,constants}.ts   pure helpers (unit-tested)
+├── components/                 presentational UI (no component library)
+└── app/
+    ├── login/                  public
+    ├── actions/                Server Actions (auth, patients, appointments)
+    └── (console)/              authenticated route group: layout, error.tsx, pages
+```
+
+## 7. Analytics as query templates
 `modules/analytics/service.py` exposes fixed, parameterised functions (`status_counts`,
 `daily_scheduled`, `outcome_rates`, `provider_utilization`). The dashboard calls them; the M5
 analytics agent will only be able to call these (chosen by the LLM, arguments validated),

@@ -1,0 +1,24 @@
+/**
+ * Friendly aliases over the types generated from the backend's OpenAPI schema
+ * (`npm run gen:api`). Never hand-write API shapes: regenerate instead.
+ */
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+
+export type UserOut = Schemas["UserOut"];
+export type Role = UserOut["role"];
+export type TokenResponse = Schemas["TokenResponse"];
+export type PatientOut = Schemas["PatientOut"];
+export type PatientPage = Schemas["PatientPage"];
+export type ProviderOut = Schemas["ProviderOut"];
+export type AppointmentOut = Schemas["AppointmentOut"];
+export type AppointmentPage = Schemas["AppointmentPage"];
+export type AppointmentStatus = AppointmentOut["status"];
+export type VisitType = AppointmentOut["visit_type"];
+export type Availability = Schemas["Availability"];
+export type Slot = Schemas["Slot"];
+export type DashboardSummary = Schemas["DashboardSummary"];
+export type StatusCounts = Schemas["StatusCounts"];
+export type DailyCount = Schemas["DailyCount"];
+export type ProviderUtilization = Schemas["ProviderUtilization"];

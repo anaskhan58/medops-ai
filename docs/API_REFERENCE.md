@@ -17,7 +17,11 @@ Roles: **A** = admin, **S** = staff, **P** = provider.
 |---|---|---|---|
 | GET | `/dashboard/summary` | A S P | Aggregates only (no patient identifiers). Fields: `generated_at`, `total_patients`, `active_providers`, `today` (status counts for the current UTC day), `upcoming_7d` (scheduled per day, today + 6), `last_30d` (`counts`, `no_show_rate` = no_show / (completed + no_show), `cancellation_rate` = cancelled / all; `null` when the denominator is 0), `provider_utilization_7d` (booked scheduled+completed minutes / clinic-hour capacity per active provider) |
 
-All windows are UTC and half-open `[start, end)`.
+All windows are UTC and half-open `[start, end)`. Rates and utilization are **exact ratios**
+(not rounded) — clients round once for display (see DD-019).
+
+The frontend's TypeScript types are generated from this API's OpenAPI document:
+`uv run python scripts/export_openapi.py` (backend) then `npm run gen:api` (frontend).
 
 ## Auth & users
 | Method | Path | Roles | Body / params | Returns |

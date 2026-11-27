@@ -3,7 +3,14 @@
 Living document. Pitches and resume bullets describe **only verified, implemented features**
 and are updated at each milestone.
 
-## Two-minute recruiter explanation (current: after M2)
+## Two-minute recruiter explanation (current: after M3)
+*Add after the M2 version below:* "There's now a working admin console in Next.js and
+TypeScript: staff log in, see live clinic metrics, search and register patients, and book
+appointments in three steps. Login tokens never reach the browser's JavaScript — the web
+server holds them — and if two staff grab the same slot at once, the second gets a clear
+message and a refreshed list instead of a double-booking."
+
+## Two-minute recruiter explanation (after M2)
 "MedOps AI is a healthcare *operations* platform I'm building — think of the admin side of a
 clinic: registering patients, scheduling appointments, answering policy questions, processing
 paperwork. It uses synthetic data only and deliberately does no diagnosis.
@@ -28,6 +35,9 @@ through the same validated business logic, with human confirmation."
    provider row lock, then the patient-side race the lock can't cover → PostgreSQL exclusion
    constraints (`btree_gist`, `tsrange '[)'`, partial on scheduled), measured with a negative
    control (5/5 double-bookings without, 1 with). FSM for status, O(S+A) availability sweep.
+3c. **Console** (45 s): Next.js 16 BFF — httpOnly session, server-to-server API calls,
+   static shell + streamed data, URL-driven state, generated API types with CI drift check,
+   stale-slot 409 handled with `refresh()`.
 3b. **Data platform** (45 s): Docker Compose Postgres 17 + pgvector, Alembic migrations as a
    release step, drift test, suite on SQLite + Postgres, CI with a Postgres service container.
 4. **Security** (45 s): bcrypt, pinned-algorithm JWT, enumeration-resistant login, RBAC via
@@ -51,7 +61,7 @@ Draw in this order (≈ 3 min):
    the DB cylinder write `EXCLUDE (provider =, time &&)` and `EXCLUDE (patient =, time &&)`.
    Say: "lock = provider race, constraint = patient race; measured both."
 
-## Resume bullets (verified as of M2 — 2026-11-27)
+## Resume bullets (verified as of M3 — 2026-11-27)
 - Built a FastAPI + PostgreSQL modular-monolith backend for a healthcare-operations platform
   (synthetic data) with JWT authentication and role-based access control across admin, staff
   and clinician roles.
@@ -66,13 +76,20 @@ Draw in this order (≈ 3 min):
   and a 48-test pytest suite (92% coverage) covering security attacks (token tampering,
   `alg=none`, user enumeration), migrations and race conditions.
 
+- Built a Next.js 16 / React 19 / TypeScript admin console using a backend-for-frontend
+  pattern: JWT kept in an httpOnly cookie and API calls made server-to-server, with streamed
+  server rendering, open-redirect protection, and TypeScript types generated from the FastAPI
+  OpenAPI schema.
+
 *(Do not add AI/RAG/agent bullets until those milestones are implemented and tested. Do not
-claim "CI pipeline" as working until it has run green on GitHub.)*
+claim "CI pipeline" as working until it has run green on GitHub. Do not claim E2E-tested UI
+until Playwright tests exist.)*
 
 ## Known limitations (current)
-CI never run on GitHub yet; Ollama provider not tested against a live model; clinic hours in
-UTC only; no login rate limiting; no refresh tokens/revocation; offset pagination; `ilike`
-search not indexed; app uses the DB superuser in dev; no frontend; no AI features yet.
+CI never run on GitHub yet; no automated E2E browser tests; no CSP/security headers on the
+console; Ollama provider not tested against a live model; clinic hours in UTC only (the UI
+shows UTC everywhere); no login rate limiting; no refresh tokens/revocation; offset
+pagination; `ilike` search not indexed; app uses the DB superuser in dev; no AI features yet.
 
 ## Future improvements (beyond the 7-day MVP)
 FHIR integration, per-clinic timezones, recurring availability templates, waitlist +

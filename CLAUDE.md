@@ -18,7 +18,7 @@ SDE / AI-engineering interviews.
 ## Layout
 - `backend/` FastAPI modular monolith. `app/core` = cross-cutting (config, db, security, events,
   deps). `app/modules/<domain>/{models,schemas,service,router}.py`. `app/llm` = provider strategy.
-- `frontend/` Next.js dashboard (Milestone 3, not yet created).
+- `frontend/` Next.js 16 admin console (BFF: talks to FastAPI server-side only).
 - `docs/` engineering docs. `learning/` interview-prep material — update both with every feature.
 
 ## Conventions
@@ -27,6 +27,19 @@ SDE / AI-engineering interviews.
 - Every state change publishes a `DomainEvent` via `event_bus` before `db.commit()`.
 - Datetimes are timezone-aware UTC everywhere (`UTCDateTime` column type rejects naive values).
 - No PHI values in audit logs or application logs — field names / ids only.
+
+## Frontend rules (`frontend/`)
+- Read `frontend/AGENTS.md` and the bundled docs in `node_modules/next/dist/docs/` before
+  using a Next.js API: v16 differs from older tutorials.
+- Only `src/lib/api/client.ts` (`apiFetch`) talks to FastAPI, and only on the server. Never
+  expose the JWT or API URL to the browser; never use `NEXT_PUBLIC_` for them.
+- Mutations = Server Actions in `src/app/actions/`; they catch `ApiError` and return
+  `{error}`; `redirect()` stays outside try/catch.
+- Anything reading cookies, `searchParams`, the clock or the API goes inside `<Suspense>`;
+  call `await connection()` before `new Date()`. Never add `"use cache"` to patient data.
+- API types come from `npm run gen:api` (after `backend/scripts/export_openapi.py`) — never
+  hand-write API shapes.
+- When editing, add imports before usages (dev hot-reload compiles in between).
 
 ## Database rules
 - Schema changes = new Alembic migration (`uv run alembic revision --autogenerate -m "..."`),
@@ -53,5 +66,6 @@ uv run ruff check . ; uv run ruff format .
 PowerShell 5.1: never write config files with `Set-Content -Encoding utf8` (adds a BOM).
 
 ## Definition of done for a milestone
-Tests pass locally on SQLite **and** PostgreSQL (output pasted in PROGRESS.md), ruff clean,
+Tests pass locally on SQLite **and** PostgreSQL, frontend `npm test`/lint/typecheck/build
+clean, UI changes checked in a real browser (output pasted in PROGRESS.md), ruff clean,
 docs + learning files updated, one meaningful commit.

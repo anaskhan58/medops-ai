@@ -16,6 +16,16 @@ uv run uvicorn app.main:app --reload --port 8000
 ```
 Check: `GET http://127.0.0.1:8000/health` → `"status":"ok"` and the current `schema_revision`.
 
+Frontend (second terminal):
+```powershell
+cd frontend
+npm install
+npm run dev                             # http://localhost:3000
+# production mode: npm run build ; npm run start
+```
+`MEDOPS_API_URL` (server-only) points the console at the API (default `http://127.0.0.1:8000`).
+In production the console must be served over HTTPS (the session cookie is `Secure` there).
+
 ### Useful DB commands
 ```powershell
 docker exec -it medops-db psql -U medops -d medops          # SQL shell

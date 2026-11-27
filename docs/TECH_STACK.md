@@ -16,7 +16,13 @@
 | Settings | pydantic-settings | typed env config, validation at startup | os.environ by hand |
 | LLM | `LLMProvider` interface: mock, Ollama (`llama3.2`, `nomic-embed-text`) | free local models, deterministic tests | hard-coding one vendor SDK |
 | Agents | LangGraph (M5) | explicit state graph, checkpoints, human-in-loop | plain loops, CrewAI (less control) |
-| Frontend | Next.js + React + TS + Tailwind (M3) | industry standard, typed, fast UI building | Streamlit (not a "real" dashboard for SDE interviews) |
+| Frontend framework | Next.js 16.4.6 (App Router, Turbopack, Cache Components) | server components + server actions make a backend-for-frontend natural; streaming | Vite SPA (token would live in the browser; more client code), Streamlit (not a real product UI) |
+| UI runtime | React 19.3 | `useActionState` for form state/pending without extra libraries | — |
+| Language (web) | TypeScript 5 (strict) | catches API-shape mistakes at compile time | JavaScript |
+| Styling | Tailwind CSS 4.3, no component library | fast, consistent, zero runtime; fewer deps to justify | shadcn/ui + Radix (good, but more surface for an MVP) |
+| API types | openapi-typescript 7.13 (generated from FastAPI) | one source of truth; CI drift check | hand-written interfaces (drift), tRPC (requires TS backend), orval (heavier codegen) |
+| Server-only guard | `server-only` | build fails if session/API code is imported into a client component | — |
+| Web tests | Vitest 5 + Testing Library + jsdom | fast, Vite-native, official Next.js guide | Jest (slower setup), Playwright (E2E — planned M7) |
 | Tests | pytest 9, FastAPI TestClient | fixtures, parametrize | unittest |
 | Lint/format | ruff | one fast tool for lint + format | flake8 + black + isort |
 | CI | GitHub Actions | free for public repos, near the code | — |

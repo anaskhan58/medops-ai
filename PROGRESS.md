@@ -90,4 +90,58 @@ Only verified facts. Every entry says what was run and what was observed.
 - Ollama provider still untested against a live model (39% coverage on that file).
 - No frontend yet.
 
-## Next: Milestone 3 — Next.js admin dashboard (login, KPI cards, patients, appointments, booking).
+## 2026-11-27 — Day 3 — Milestone 3: admin console ✅
+
+### Built
+- `frontend/`: Next.js 16.4.6, React 19.3, TypeScript, Tailwind CSS 4.3 (create-next-app
+  defaults kept: Cache Components + Partial Prefetching on). No UI component library.
+- Backend-for-frontend auth: login Server Action → FastAPI → JWT stored in an `httpOnly`,
+  `SameSite=Lax` cookie (`Secure` in production); browser never sees the token; FastAPI is
+  called server-to-server only (`src/lib/api/client.ts`). `proxy.ts` does an optimistic
+  cookie check; `dal.ts` caches `/auth/me` per render.
+- Pages: dashboard (KPIs, 7-day bars, utilization, today's statuses), patients (search,
+  pagination, register), appointments (filters, status changes), booking (clinician + day →
+  patient → slot). UI state lives in the URL.
+- Every per-user section renders inside `<Suspense>`; `await connection()` before reading
+  the clock. Build output: all console routes `◐ Partial Prerender`.
+- Types generated from the backend OpenAPI (`scripts/export_openapi.py` → `openapi.json` →
+  `openapi-typescript`); CI regenerates and fails on drift.
+- Backend change: analytics rates returned unrounded (rounding once, in the UI).
+- Vitest + Testing Library: 24 tests (formatting, dates, URL helpers incl. open-redirect
+  guard, API error mapping, roles, dashboard components, pagination, nav).
+- CI: third job (lint, typecheck, test, build, contract drift).
+
+### Verification (observed)
+- `npm test` → `24 passed`; `npm run lint` clean; `npm run typecheck` clean; `npm run build`
+  succeeded, 6 routes ◐ Partial Prerender + proxy.
+- Backend after the rounding change: SQLite `44 passed, 4 skipped`; PostgreSQL `48 passed`, 92%.
+- OpenAPI → TS generation is deterministic (hashes identical after regeneration).
+- Browser walkthrough in the desktop app's built-in browser against the live API + seeded DB:
+  - `/` without session → `/login?next=%2F`; wrong password → "Invalid email or password."
+  - staff login → dashboard; `document.cookie` does **not** contain the session cookie (httpOnly)
+  - dashboard: 60 patients, 8 clinicians, today 19 (6+10+2+1), no-show 10.9%, cancellation 10.3%
+  - patient search "okafor" → 3 results
+  - booking in tab B succeeded with confirmation banner; **stale tab A booking the same slot →
+    "provider already has an appointment in this time range. Availability has been refreshed…",
+    slots 13 → 12, 09:00 gone**
+  - cancel from the list → row shows Cancelled, actions removed, slot free again (13)
+- Server-side HTTP checks (to avoid replacing the browser session): no cookie → 307 with
+  `next`; forged token → redirected to `/login?reason=expired`; clinician sees no booking form,
+  no Register/Book links, no status buttons; staff sees Register; JWT absent from HTML.
+
+### Problems hit and fixed (learning/MISTAKES.md M-009 … M-013)
+- npm ERESOLVE: scaffold pinned `@types/node@^20`, Vitest 5 needs ≥22 → matched runtime (24).
+- Double rounding of rates (API 4 dp + UI 1 dp) → API returns exact ratios.
+- `new Date()` during prerender under Cache Components → `await connection()`.
+- Utilization showed "7h / 40h" next to 16.3% → hours shown with one decimal.
+- HTML `pattern` with unescaped `(` `)` is invalid in the browser's regex `v` mode → escaped.
+- Two transient dev errors from my own edit order (usage added before import) → add imports first.
+
+### Not done / not verified
+- No automated browser (E2E) tests yet — the walkthrough above was manual; Playwright planned
+  for M7. Async Server Components are not unit-testable with Vitest.
+- Email field preservation after a failed login could not be confirmed (the field was being
+  edited in the browser at the time).
+- CI still never run on GitHub. Not tested on mobile devices (only a narrow desktop pane).
+
+## Next: Milestone 4 — RAG administrative assistant (pgvector, embeddings, cited answers, refusal guardrail).

@@ -64,6 +64,50 @@ Free-form SQL from an LLM is a data-exfiltration and correctness risk. Fixed, pa
 functions are testable, PHI-free and RBAC-checked. The cost is flexibility — a new question
 needs a new function, which I accept for an MVP in healthcare.
 
+## Backend-for-frontend (M3)
+> "Isn't proxying every call through Next.js an extra hop and a bottleneck?"
+
+Yes, one extra server-to-server hop on the same network. In exchange the token never reaches
+browser JavaScript, there's no CORS configuration, and the API's address and raw errors stay
+private. For an admin console with tens of users that's clearly worth it; at large scale the
+Next.js tier scales horizontally like any stateless service.
+
+> "Why not just put the JWT in localStorage like many tutorials?"
+
+Any script running in the page — an XSS bug or a compromised dependency — can read
+localStorage and send the token anywhere, and it stays valid until expiry. An httpOnly cookie
+can't be read by scripts. XSS is still serious (the attacker can act while the page is open),
+but they can't steal a reusable credential.
+
+> "Your proxy only checks the cookie exists. Isn't that insecure?"
+
+It's intentionally optimistic — it runs on every request and prefetch, so it must be cheap.
+Real checks happen at FastAPI on every call; an invalid token gets 401 and the user is sent to
+login. The Next.js docs recommend exactly this split.
+
+## Cache Components
+> "You added complexity (Suspense everywhere) for an internal tool."
+
+It's the framework default and becomes mandatory in the next major version, so fighting it
+would be the bigger cost. The benefit is real: the shell and navigation render instantly while
+data streams. The discipline is simple to state (runtime data inside Suspense, no caching of
+patient data) and the build/dev server flags violations — it caught one for me.
+
+## No component library
+> "Why hand-roll UI instead of shadcn/MUI?"
+
+The console needs ~10 primitives (button, input, card, table, badge, alert). Writing them in
+Tailwind took less time than learning a library's API and adds no dependencies to audit. If the
+UI grew (modals, comboboxes, date pickers with accessibility), I'd adopt Radix/shadcn rather
+than reimplement accessible widgets.
+
+## Manual browser testing
+> "So your UI isn't really tested?"
+
+Pure logic and components have 24 automated tests; the build enforces rendering rules; the
+API contract is checked in CI. Full flows were verified manually in a real browser, including
+the stale-slot conflict. I'm explicit that automated E2E (Playwright) is still missing.
+
 ## Row lock vs exclusion constraint (original M1 answer)
 > "Why lock the provider row instead of a DB constraint?"
 

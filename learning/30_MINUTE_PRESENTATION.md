@@ -13,7 +13,7 @@ claims). Target: 20 min talk + 10 min Q&A.
 | 6 | 2 | Security | bcrypt, JWT pitfalls blocked, RBAC dependency factory, audit w/o PHI, gaps list | ✅ |
 | 7 | 1 | Event-driven core | Sync bus → audit; path to outbox | ✅ |
 | 8 | 2 | Data & infra | Compose Postgres 17 + pgvector; Alembic as release step; drift test; exclusion constraints; negative-control table (5/5 vs 1/1); dashboard query templates | ✅ |
-| 9 | 2 | Dashboard demo | Live: login → KPIs → book appointment → conflict | ⏳ M3 |
+| 9 | 2 | Dashboard demo | Live: login → KPIs → book → **two tabs, same slot → 409 + refreshed slots** → cancel; BFF diagram (ARCHITECTURE §6) | ✅ |
 | 10 | 2 | RAG assistant | Pipeline, chunking, retrieval eval results, refusal guardrail | ⏳ M4 |
 | 11 | 2 | Multi-agent | LangGraph supervisor, tools via same services, human confirmation | ⏳ M5 |
 | 12 | 1 | Docs + automation | Extraction validation, event-driven rules | ⏳ M6 |
@@ -40,8 +40,15 @@ can't help there because each request locks a different doctor. The fix is a Pos
 exclusion constraint: the database itself refuses two scheduled rows for the same patient whose
 time ranges overlap. With it, exactly one booking wins every time."
 
+## Speaker notes — slide 9
+"The browser never sees the login token — it lives in a cookie JavaScript can't read, and the
+Next.js server calls the API on the user's behalf. Pages appear instantly because the frame is
+prerendered and the data streams in. Now watch: two tabs, two staff, same 9 o'clock slot.
+This one books. This one is stale — it still shows 9:00. Submit… the API refuses with a 409,
+and the slot list refreshes itself so the taken time disappears."
+
 ## Demo checklist
 `docker compose up -d db`, `alembic upgrade head`, seed (`python -m app.seed --reset`), start
-API, open `/docs`, `/health` (shows revision), login as staff, dashboard summary, show
+API and `npm run dev`; console demo above; then API view: open `/docs`, `/health` (shows revision), login as staff, dashboard summary, show
 availability, book, re-book same slot → 409, login as provider → 403 on booking, admin →
 audit log. Optional: run `pytest tests/test_concurrency.py` live against Postgres.

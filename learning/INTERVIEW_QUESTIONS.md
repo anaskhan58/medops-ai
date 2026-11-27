@@ -63,6 +63,31 @@ Answer from the code, then compare with the hint. Files referenced are under `ba
     what do you do? (existing overlapping rows → find with a self-join, resolve, re-run)
 12. How would you make the dashboard fast with 50M appointments?
 
+## Milestone 3 additions (frontend)
+**Beginner**
+1. What is the difference between a Server Component and a Client Component? Name one of each
+   in this repo and why it is that kind.
+2. Where is the login token stored, and why there?
+3. What happens when you open `/patients` without being logged in?
+
+**Intermediate**
+4. Walk through a booking from clicking a slot to the success banner. Which code runs where?
+5. Why are filters and booking steps in the URL instead of React state?
+6. Explain `useActionState` and how inline form errors reach the user.
+7. What is `safeNextPath` protecting against? Give an attack URL.
+8. How do the frontend's TypeScript types stay in sync with FastAPI?
+
+**Advanced**
+9. Two staff book the same slot from stale pages. Trace what each sees.
+10. Explain Cache Components / Partial Prerendering in this app. What error did `new Date()`
+    cause and why does `await connection()` fix it?
+11. If an attacker finds an XSS bug in the console, what can and can't they do with this design?
+    (can act as the user while the page is open via same-origin requests; can't exfiltrate the
+    JWT for later use)
+12. Why does a request with a forged token return 200 + client redirect instead of 307?
+13. How would you add real-time updates (another user books a slot while I'm looking)?
+    (polling `refresh()`, Server-Sent Events, or WebSockets — trade-offs)
+
 ## CTO-level
 1. Why a modular monolith? What signals would make you split out a service, and which first?
 2. This handles synthetic data. What would it take to process real PHI (HIPAA/GDPR/DPDP)?

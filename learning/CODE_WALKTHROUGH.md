@@ -151,3 +151,43 @@ weekdays × clinic hours × 60), `dashboard_summary` (composition).
 store at scale.
 **Security:** aggregates only → all roles may read; this is also the *only* data surface the
 M5 analytics agent will get.
+
+---
+## Feature 8 — Admin console: auth & data flow (M3) ⭐
+**What:** Next.js app where staff log in, see the dashboard, find/register patients, filter
+appointments and change status.
+**Business problem:** operations staff need one fast, safe screen — not curl.
+
+**Login flow:** `login/page.tsx` (Server Component reads `?next`/`?reason` inside Suspense) →
+`login-form.tsx` (Client; `useActionState(login)`) → `actions/auth.ts#login` (Server Action):
+POST FastAPI `/auth/login` via `apiFetch(auth:false)` → `setSession()` writes httpOnly cookie
+(`maxAge` = token lifetime) → `redirect(safeNextPath(next))`. Wrong password: `ApiError(401)`
+→ `{error: "Invalid email or password."}`, email echoed back, password never.
+
+**Every page request:** `proxy.ts` (cookie present? else 307 to `/login?next=…`) → layout
+prerendered shell → Suspense child calls `apiFetch` → reads cookie → `Authorization: Bearer` →
+FastAPI. 401 → `redirect('/login?reason=expired')`; other errors → `ApiError` → `error.tsx`.
+
+**Key code:** `lib/api/client.ts` (`apiFetch`: query building, `cache: "no-store"`, 503 on
+network failure, FastAPI `detail` → message), `lib/dal.ts` (`cache(getCurrentUser)` —
+one `/auth/me` per render no matter how many components ask), `lib/session.ts`.
+**Alternatives:** NextAuth/Auth.js (more features, more abstraction), client-side SPA with
+token in memory + refresh cookie.
+**Failure scenarios:** API down → 503 message in error boundary; token expired mid-session →
+redirect to login with notice; stale cookie on `/login` → no loop because proxy never
+redirects *away* from `/login`.
+
+---
+## Feature 9 — Booking flow & stale-slot handling (M3) ⭐
+**What:** `/appointments/new`: (1) clinician + day + length (GET form) → (2) patient search →
+select (links) → (3) server-rendered free slots → `BookingForm` posts `bookAppointment`.
+**Key code:** `appointments/new/page.tsx` (`Promise.all` of providers, patient, matches,
+availability — parallel, not waterfall), `booking-form.tsx` (radio grid styled with
+`has-checked:`; hidden inputs carry provider/patient/duration), `actions/appointments.ts`.
+**The interesting path:** two staff load the same free slot; B books first; A submits →
+FastAPI 409 → action calls `refresh()` (re-renders availability) and returns the error → A
+sees the message *and* a slot list without the taken time. Verified in the browser (13 → 12 slots).
+**Why URL state:** each step is a link/GET form → back button and bookmarks work, server
+renders exactly what the URL says, no client state library.
+**Status changes:** `status-actions.tsx` — one form, three submit buttons; the clicked
+button's `name="status" value=…` is what the server receives.

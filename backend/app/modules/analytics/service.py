@@ -63,8 +63,10 @@ def outcome_rates(db: Session, now: datetime, window_days: int) -> OutcomeRates:
     return OutcomeRates(
         window_days=window_days,
         counts=counts,
-        no_show_rate=round(counts.no_show / attended_or_missed, 4) if attended_or_missed else None,
-        cancellation_rate=round(counts.cancelled / counts.total, 4) if counts.total else None,
+        # Exact ratios: rounding is a presentation concern, done once in the UI.
+        # Rounding here too would double-round (0.10945 -> 0.1095 -> "11.0%" instead of "10.9%").
+        no_show_rate=counts.no_show / attended_or_missed if attended_or_missed else None,
+        cancellation_rate=counts.cancelled / counts.total if counts.total else None,
     )
 
 
@@ -95,7 +97,7 @@ def provider_utilization(db: Session, first_day: date, days: int) -> list[Provid
             full_name=p.full_name,
             booked_minutes=booked[p.id],
             capacity_minutes=capacity,
-            utilization=round(booked[p.id] / capacity, 4) if capacity else 0.0,
+            utilization=booked[p.id] / capacity if capacity else 0.0,
         )
         for p in providers
     ]

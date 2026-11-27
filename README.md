@@ -8,8 +8,8 @@ dashboard.
 > provide diagnosis or treatment recommendations.
 
 ## Status
-Milestones 1–2 of 7 complete — backend foundation on PostgreSQL. See [ROADMAP.md](ROADMAP.md)
-and [PROGRESS.md](PROGRESS.md) for what is verified.
+Milestones 1–3 of 7 complete — backend on PostgreSQL plus the admin console. See
+[ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md) for what is verified.
 
 | Capability | Status |
 |---|---|
@@ -22,13 +22,15 @@ and [PROGRESS.md](PROGRESS.md) for what is verified.
 | DB-level double-booking guard (exclusion constraints), race-condition tests | ✅ M2 |
 | Dashboard summary API (counts, no-show / cancellation rates, utilization) | ✅ M2 |
 | CI: SQLite job + PostgreSQL service-container job | ✅ M2 (file written; not yet run on GitHub) |
-| Next.js admin dashboard | ⏳ M3 |
+| Next.js admin console: login, dashboard, patients, appointments, booking flow | ✅ M3 |
+| Backend-for-frontend auth (JWT in httpOnly cookie, never exposed to browser JS) | ✅ M3 |
+| Generated TypeScript API types + CI contract-drift check | ✅ M3 |
 | RAG administrative assistant | ⏳ M4 |
 | LangGraph multi-agent orchestration | ⏳ M5 |
 | Document intelligence + workflow automation | ⏳ M6 |
 
 ## Quick start
-Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/), Docker Desktop.
+Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/), Docker Desktop, Node.js 24.
 
 ```powershell
 docker compose up -d db                # PostgreSQL 17 + pgvector on 127.0.0.1:5433
@@ -36,7 +38,13 @@ cd backend
 uv sync
 uv run alembic upgrade head            # create / update the schema
 uv run python -m app.seed --reset      # synthetic users, providers, patients, appointments
-uv run uvicorn app.main:app --reload   # http://127.0.0.1:8000/docs
+uv run uvicorn app.main:app --reload   # API: http://127.0.0.1:8000/docs
+```
+In a second terminal:
+```powershell
+cd frontend
+npm install
+npm run dev                            # console: http://localhost:3000
 ```
 Demo accounts and their password are listed in `backend/.env.example`.
 No Docker? Set `MEDOPS_DATABASE_URL=sqlite:///./medops.db` and run the same commands
@@ -47,6 +55,7 @@ Tests:
 uv run pytest                                   # fast, in-memory SQLite
 $env:MEDOPS_TEST_DATABASE_URL = "postgresql+psycopg://medops:medops@127.0.0.1:5433/medops_test"
 uv run pytest --cov=app                         # full suite incl. concurrency tests
+cd ..\frontend ; npm test ; npm run lint ; npm run typecheck ; npm run build
 ```
 
 > Windows note: if the repo sits under a very long path, compiled packages fail to load

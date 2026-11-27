@@ -52,6 +52,23 @@ other DB). 15 trials × 5 concurrent bookings each:
 | Same patient, 5 providers, **patient constraint dropped** | **5 in 15/15 trials** |
 | Same provider, 5 patients, provider constraint dropped (row lock only) | 1 in 15/15 trials |
 
+## Frontend (M3)
+```powershell
+cd frontend
+npm test            # Vitest: 24 tests, 2 files
+npm run lint ; npm run typecheck ; npm run build
+```
+| Level | What | Files |
+|---|---|---|
+| Unit | UTC formatting, rounding, hours, dates/weekends, URL builder, page parsing, **open-redirect guard**, FastAPI error flattening, `nullIfMissing`, role helpers | `src/lib/lib.test.ts` |
+| Component | StatusBadge, KpiCard, UpcomingBars (scaling, all-zero), UtilizationList ordering, Pagination (links keep filters, edges), nav active link | `src/components/components.test.tsx` |
+| Build | Cache Components prerender rules (fails on runtime data outside Suspense) | `npm run build` |
+| Contract | regenerated OpenAPI + TS types must match committed files | CI `frontend` job |
+| Manual browser walkthrough | login/redirects, dashboard numbers, search, booking, **stale-slot 409 + refresh**, cancel, role-based UI, httpOnly cookie | PROGRESS.md Day 3 |
+
+Async Server Components can't be rendered by Vitest, so page-level behaviour is covered by the
+browser walkthrough (manual for now; Playwright E2E planned for M7).
+
 ## Not covered yet (honest list)
-- Live Ollama calls; frontend; load/performance (no benchmarks run, none claimed).
+- Live Ollama calls; automated E2E browser tests; load/performance (no benchmarks run, none claimed).
 - Clock-sensitive edge: `test_today_counts` assumes the test doesn't straddle UTC midnight.

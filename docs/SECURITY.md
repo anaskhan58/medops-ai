@@ -22,6 +22,12 @@ this file lists what is implemented and what is missing, honestly.
 | Test-DB wipe guard | `tests/conftest.py` | suite refuses to drop a schema unless the DB name ends in `_test` |
 | Least-privilege-ready | DD-012 | app doesn't need DDL rights at runtime (migrations are a separate step) |
 | Dashboard data minimisation | `analytics` | aggregates only, no identifiers → safe for every role |
+| Token storage (web) | `frontend/src/lib/session.ts` | JWT in `httpOnly`, `SameSite=Lax`, `Secure` (prod), `maxAge` = token lifetime; verified `document.cookie` can't see it |
+| No browser → API path | `frontend/src/lib/api/client.ts` | only the Next.js server calls FastAPI (`server-only` import guard); API URL is a non-public env var |
+| Open-redirect guard | `safeNextPath` | `next` after login must be a same-site path; rejects `//host`, `/\host`, absolute URLs (unit-tested) |
+| CSRF | cookie `SameSite=Lax` + Server Actions | Next.js Server Actions reject cross-origin POSTs (Origin vs Host check) |
+| Error hygiene | `(console)/error.tsx` | production shows a digest, never server error text |
+| UI role hiding | `lib/roles.ts` | cosmetic only — FastAPI RBAC is the enforcement (verified: clinician gets no booking UI) |
 
 ## Known gaps (to address before any real use)
 - No rate limiting / lockout on `/auth/login` (brute force). Plan: per-IP + per-account limiter.
@@ -29,7 +35,8 @@ this file lists what is implemented and what is missing, honestly.
 - No HTTPS termination config (would be at reverse proxy).
 - No encryption at rest beyond what the DB provides; no field-level encryption for PII.
 - Audit log is append-only by convention, not enforced (no DB-level immutability).
-- No security headers middleware (CSP etc.) — frontend concern in M3.
+- No Content-Security-Policy / security headers on the Next.js app yet (planned M7).
+- Logout deletes the cookie but the JWT itself stays valid until expiry (no server revocation).
 - Dependency scanning (pip-audit / Dependabot) not yet in CI.
 - The app connects as the Postgres superuser `medops` in dev. Production should use a separate
   migration role (DDL) and an app role with only DML rights on these tables.

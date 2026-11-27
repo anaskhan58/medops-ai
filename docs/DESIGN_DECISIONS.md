@@ -58,6 +58,39 @@ Format: context → decision → consequences → revisit when.
 - Daily bucketing is done in Python (portable across SQLite/Postgres; bounded to 7 days).
   At larger scale: `date_trunc` in SQL or a materialized view refreshed periodically.
 
+## DD-015 Backend-for-frontend: JWT in an httpOnly cookie, server-to-server API calls
+- **Options:** (a) SPA stores JWT in `localStorage` and calls FastAPI directly; (b) JWT in a
+  cookie set by FastAPI (needs CORS + credentials + CSRF handling across origins); (c) Next.js
+  server holds the session cookie and proxies every call (chosen).
+- **Why (c):** token unreadable by JavaScript (XSS can't steal it), no CORS, API address and
+  internal errors never reach the browser, one place (`apiFetch`) for auth/error handling.
+- **Costs:** one extra hop (browser → Next → FastAPI); Next server becomes part of the
+  request path; still no revocation (DD-007). CSRF: `SameSite=Lax` cookie + Next.js Server
+  Actions only accept same-origin POSTs.
+
+## DD-016 Keep Cache Components (static shell + streamed per-user data)
+- create-next-app 16 enables it; docs say it becomes default-only in the next major.
+- Rule applied everywhere: runtime data (cookies, `searchParams`, API, clock) only inside
+  `<Suspense>`; `await connection()` before `new Date()`. **No `"use cache"` on patient data**
+  — freshness and no cross-user cache sharing matter more than speed here.
+- Benefit: instant shell/navigation; costs: discipline, and dev-only errors when violated
+  (we hit one — MISTAKES.md M-010).
+
+## DD-017 URL as UI state, GET forms for reads
+Search, filters, pagination and booking steps are query params. Works without client JS,
+shareable/bookmarkable, browser back button works, server components can render directly
+from the URL. Mutations only via Server Actions. Trade-off: more full re-renders than a
+client-state SPA; acceptable for an admin console.
+
+## DD-018 Generated API types + CI drift check
+`openapi.json` and `schema.d.ts` are committed and regenerated in CI; any backend schema
+change not propagated to the frontend fails the build. Cost: one codegen step to remember
+(documented in CLAUDE.md).
+
+## DD-019 Round once, at presentation
+The API returns exact ratios; the UI formats. Rounding in both places double-rounds
+(22/201 = 10.945% → 0.1095 → "11.0%" instead of "10.9%"). Found by a unit test.
+
 ## DD-014 Local DB on 127.0.0.1:5433
 - 5433 avoids the natively installed PostgreSQL on 5432; binding to 127.0.0.1 keeps the dev DB
   off the network. URLs use `127.0.0.1`, not `localhost` (IPv6 `::1` stalled — MISTAKES M-006),

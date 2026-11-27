@@ -52,5 +52,27 @@ Cover the right column, answer aloud, then check. Add a ✔ each day you get it 
 | Negative control | prove a test fails when the fix is removed |
 | What does `/health` report now? | DB dialect + Alembic revision (degraded if unmigrated) |
 
+## M3 one-liners
+| Prompt | Answer |
+|---|---|
+| Server vs Client Component | server: async, data, zero JS; client: hooks, events, runs in browser |
+| What is a Server Action? | server function callable from a form; our only mutation path |
+| `useActionState` returns | `[state, formAction, pending]` |
+| Why keep the JWT in an httpOnly cookie? | JS (and XSS) can't read it |
+| What is the BFF pattern? | web server holds the session and calls APIs for the browser |
+| CSRF defence here | `SameSite=Lax` + Server Actions' same-origin check |
+| Open redirect + our fix | `?next=//evil` → only allow same-site paths (`safeNextPath`) |
+| proxy.ts job | cheap "cookie present?" redirect; never the real auth check |
+| Real authorization lives in | FastAPI RBAC (UI hiding is cosmetic) |
+| Cache Components rule | runtime data inside `<Suspense>`; `await connection()` before `new Date()` |
+| `◐` in build output | Partial Prerender: static shell + streamed dynamic parts |
+| Why no `"use cache"` on patient data | freshness + never share between users |
+| Why URL state for filters/booking | no-JS works, shareable, back button, server renders from URL |
+| Stale slot booked → what happens | 409 → `refresh()` + error → slot list re-rendered without it |
+| How do frontend types stay correct? | generated from OpenAPI; CI fails on drift |
+| Double rounding example | 10.945% → 0.1095 → "11.0%" (wrong) vs "10.9%" |
+| Why 200 (not 307) for a forged-token page? | shell already streaming; Next injects a client redirect |
+| `next/navigation` `redirect()` inside try/catch? | no — it works by throwing |
+
 ## Spaced-repetition schedule
 Day 1 learn → Day 2 → Day 4 → Day 7 → Day 14. Re-test only the rows you missed.
