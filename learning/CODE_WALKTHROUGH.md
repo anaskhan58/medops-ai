@@ -258,3 +258,37 @@ re-raise → else mark `confirmed`, link appointment, publish event, commit.
 **Why `commit=False`:** the booking and the proposal update succeed or fail together.
 **Tested races:** slot booked manually between proposal and confirm → 409 + `failed`; two
 confirms at the same instant → one booking, status `confirmed`.
+
+## Feature 14 — Transactional outbox + worker (M6) ⭐
+- **Write side** `automation/outbox.py::enqueue` is an event-bus handler: it adds an
+  `OutboxEvent` in the *publisher's* session, so `db.commit()` in the service commits the
+  change, the audit row and the event together.
+- **Claim** `worker.py::_claim`: `status='pending' AND next_attempt_at <= now`, oldest first,
+  `LIMIT 1 FOR UPDATE SKIP LOCKED`.
+- **Handle** `rules.py::handle_event` runs every rule subscribed to the event name; rules
+  re-read current state (a document approved meanwhile → nothing to do) and call
+  `create_task_once` with a business key.
+- **Finish** success: `attempts+1, status=done, processed_at` and commit with the rule's writes.
+  Failure: rollback, then `_record_failure` in a new session re-locks the row, counts the
+  attempt, schedules `now + backoff(attempts)` or sets `failed` at 5.
+- **Entry points**: `python -m app.worker` (loop, SIGTERM-safe), admin `POST /automation/run`.
+- **Tests**: `tests/test_automation.py` (rollback, duplicates, backoff, failed + retry,
+  4-worker race, UNIQUE backstop race).
+
+## Feature 15 — Document intelligence and review (M6) ⭐
+- `documents/extraction.py`: `INJECTION` tripwire → `classify_by_rules` (keyword scores, tie =
+  unknown) → `extract_by_rules` (labelled lines) → one `ask_structured(DocumentFields)` for
+  gaps → `normalise` per field → `grounded` check for model values.
+- `documents/service.py`: `upload` (SHA-256 dedupe, CountingLLM, match, assess, publish,
+  commit), `match_patient`, `assess` (checklist), `approve` (lock, re-validate, apply contact
+  change via `update_patient(commit=False)`, publish, commit), `reject`.
+- Frontend: `app/(console)/documents/page.tsx` (tabs, upload with samples),
+  `[id]/page.tsx` (text, reasons, fields, match), `review-form.tsx` (type, patient by
+  candidate or MRN, field corrections - only changed fields are sent), `actions/documents.ts`.
+- Eval: `scripts/eval_documents.py` + `evals/document_eval.json` (rules only vs rules + model).
+
+## Feature 16 — Hardening and deployment (M7)
+- `core/middleware.py` (request id, route-template access log, security headers),
+  `core/ratelimit.py` + `deps.ai_rate_limit` + login limit, `/health/live|ready` in `main.py`,
+  `llm/openai_compat.py`, `frontend/next.config.ts` (CSP, standalone), Dockerfiles,
+  `docker-compose.yml`, `scripts/backup.sh`, `scripts/restore-drill.sh`, `frontend/e2e/`.

@@ -75,6 +75,13 @@ def _migrated_schema() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_rate_limits() -> None:
+    from app.core.ratelimit import reset_all
+
+    reset_all()
+
+
+@pytest.fixture(autouse=True)
 def _empty_tables() -> Iterator[None]:
     yield
     with engine.begin() as conn:

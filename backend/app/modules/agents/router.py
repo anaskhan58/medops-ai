@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.core.deps import CurrentUser, DbSession
+from app.core.deps import CurrentUser, DbSession, ai_rate_limit
 from app.llm import LLMProvider, get_llm
 from app.modules.agents import service
 from app.modules.agents.models import ProposalStatus
@@ -12,7 +12,7 @@ from app.modules.agents.schemas import AgentRequest, AgentResponse, ProposalOut
 router = APIRouter(prefix="/agents", tags=["agents"])
 
 
-@router.post("/chat", response_model=AgentResponse)
+@router.post("/chat", response_model=AgentResponse, dependencies=[Depends(ai_rate_limit)])
 def chat(
     body: AgentRequest,
     db: DbSession,

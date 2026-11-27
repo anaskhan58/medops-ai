@@ -27,9 +27,13 @@
 | Styling | Tailwind CSS 4.3, no component library | fast, consistent, zero runtime; fewer deps to justify | shadcn/ui + Radix (good, but more surface for an MVP) |
 | API types | openapi-typescript 7.13 (generated from FastAPI) | one source of truth; CI drift check | hand-written interfaces (drift), tRPC (requires TS backend), orval (heavier codegen) |
 | Server-only guard | `server-only` | build fails if session/API code is imported into a client component | — |
-| Web tests | Vitest 5 + Testing Library + jsdom | fast, Vite-native, official Next.js guide | Jest (slower setup), Playwright (E2E — planned M7) |
+| Web tests | Vitest 5 + Testing Library + jsdom | fast, Vite-native, official Next.js guide | Jest (slower setup) |
+| E2E tests | Playwright 1.65.1 (Chromium only) | real browser against the Docker stack; auto-waiting | Cypress (heavier, one browser engine per run) |
 | Tests | pytest 9, FastAPI TestClient | fixtures, parametrize | unittest |
 | Lint/format | ruff | one fast tool for lint + format | flake8 + black + isort |
 | CI | GitHub Actions | free for public repos, near the code | — |
-| Containers | Docker Compose (DB service since M2) | reproducible multi-service local env | Kubernetes (overkill for MVP) |
-| Cache/queue | **Redis: not used yet** | only adopt when there is a cross-process need | — |
+| Containers | Docker Compose: db, migrate, api, worker, web (M7); python:3.12-slim + node:24-alpine images, non-root | reproducible multi-service local env | Kubernetes (overkill for MVP) |
+| Queue | PostgreSQL transactional outbox + `SKIP LOCKED` worker (M6) | atomic with business writes, no new system | Kafka/RabbitMQ/Celery (more infrastructure, still need an outbox) |
+| Cache | **Redis: not used** | only adopt for a cross-process need (e.g. rate limits across instances) | — |
+| Hosted LLM option | OpenAI-compatible adapter over httpx (M7) | any compatible endpoint, no SDK lock-in; verified against Ollama `/v1` | vendor SDKs |
+| Logging | stdlib `logging` + JSON formatter | no dependency; one JSON object per line | structlog, loguru |

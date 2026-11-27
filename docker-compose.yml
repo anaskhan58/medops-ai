@@ -1,5 +1,22 @@
-# Local development infrastructure. Credentials below are LOCAL-ONLY dev values.
-# Usage:  docker compose up -d db
+# MedOps AI - reproducible LOCAL deployment. Not a production deployment: no TLS, local-only
+# credentials, synthetic data. All ports are bound to 127.0.0.1 (not reachable from the network).
+#
+#   docker compose up -d db               # database only (for running api/web from source)
+#   docker compose up -d --build          # full stack: http://localhost:3001
+#
+# Secrets come from ./.env (copy .env.example; MEDOPS_JWT_SECRET is required for the stack).
+x-backend-env: &backend-env
+  MEDOPS_ENVIRONMENT: production
+  MEDOPS_DATABASE_URL: postgresql+psycopg://medops:medops@db:5432/medops
+  MEDOPS_JWT_SECRET: ${MEDOPS_JWT_SECRET:-}
+  # mock (default, offline) | ollama (host Ollama) | openai (any OpenAI-compatible endpoint)
+  MEDOPS_LLM_PROVIDER: ${MEDOPS_LLM_PROVIDER:-mock}
+  MEDOPS_LLM_BASE_URL: ${MEDOPS_LLM_BASE_URL:-http://host.docker.internal:11434}
+  MEDOPS_LLM_MODEL: ${MEDOPS_LLM_MODEL:-llama3.2}
+  MEDOPS_LLM_EMBED_MODEL: ${MEDOPS_LLM_EMBED_MODEL:-nomic-embed-text}
+  MEDOPS_LLM_API_KEY: ${MEDOPS_LLM_API_KEY:-}
+  MEDOPS_SEED_PASSWORD: ${MEDOPS_SEED_PASSWORD:-MedOps-Demo-2026}
+
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -10,7 +27,6 @@ services:
       POSTGRES_DB: medops
     ports:
       # 5433 on the host so it never collides with a natively installed PostgreSQL on 5432.
-      # Bound to localhost only: not reachable from other machines.
       - "127.0.0.1:5433:5432"
     volumes:
       - medops-pgdata:/var/lib/postgresql/data
@@ -20,6 +36,62 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+
+  # One-shot release step: schema migrations, then (demo only) synthetic data + knowledge base.
+  migrate:
+    build: ./backend
+    image: medops-backend:local
+    environment:
+      <<: *backend-env
+      MEDOPS_SEED_DEMO_DATA: ${MEDOPS_SEED_DEMO_DATA:-true}
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head &&
+        if [ "$$MEDOPS_SEED_DEMO_DATA" = "true" ]; then
+        python -m app.seed && python scripts/ingest_knowledge.py; fi
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: medops-backend:local
+    environment: *backend-env
+    ports: ["127.0.0.1:8001:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # Readiness: DB reachable and migrated to the revision this image expects.
+      test: ["CMD", "python", "-c", "import urllib.request, sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3).status != 200)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    image: medops-backend:local
+    environment: *backend-env
+    command: ["python", "-m", "app.worker"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      disable: true # no HTTP port; liveness = the process (restart policy below)
+    restart: unless-stopped
+    stop_grace_period: 15s # SIGTERM -> finish the current event -> exit
+
+  web:
+    build: ./frontend
+    image: medops-web:local
+    environment:
+      MEDOPS_API_URL: http://api:8000
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
 
 volumes:
   medops-pgdata:

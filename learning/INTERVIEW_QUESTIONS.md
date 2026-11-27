@@ -144,3 +144,63 @@ Answer from the code, then compare with the hint. Files referenced are under `ba
 5. What would you monitor in production for this system? (booking 409 rate, p95 latency,
    auth failures, LLM latency/errors/cost, audit volume)
 6. If you had two more weeks, what would you build first and why?
+
+## Milestone 6-7 additions (documents, outbox, hardening)
+### Beginner
+1. What is a transactional outbox? *A table written in the same transaction as the business
+   change; a worker reads it later and delivers the event.*
+2. Why not call the automation directly in the request? *Slow/failure-prone work would make
+   the request slow or fail; and the event could be lost if the process dies after commit.*
+3. What does `SKIP LOCKED` do? *Rows locked by another transaction are skipped instead of
+   waited on, so workers take different rows.*
+4. What is an idempotency key? *A key derived from the business fact so repeating the
+   operation has no extra effect (`referral_booking:<document id>`).*
+5. Liveness vs readiness? *Live = process answers; ready = can serve correctly (DB reachable,
+   schema at the expected migration).*
+6. Why is the confidence label not a probability? *Nobody measured how often "high" is right;
+   it only summarises which checks passed.*
+7. What does a 429 with `Retry-After` mean? *Rate limited; wait that many seconds.*
+
+### Intermediate
+1. Walk through what happens when a worker crashes after creating the task but before
+   committing. *Rollback → no task, row still pending → retried → task created once.*
+2. Where can a duplicate task still come from, and what stops it? *Two duplicate events
+   handled at the same moment by two workers both pass the "exists?" check; the UNIQUE
+   constraint rejects one insert; that event is retried and finds the task.*
+3. Why record the failure in a separate transaction? *The handler's transaction was rolled
+   back; anything written in it is gone.*
+4. Why exponential backoff with a cap and a dead-letter state? *Avoid hammering a broken
+   dependency; stop poison events from looping forever; surface them to a human.*
+5. Why never match a patient on name alone? *Common names collide; a wrong match applies data
+   to the wrong person. Name + DOB or MRN.*
+6. How is prompt injection handled in documents? *Rules first, tripwire disables the model,
+   schema + code validation, grounding, mandatory human approval.*
+7. What is grounding here? *Every value the model returns must literally occur in the
+   document (case/space-insensitive), otherwise it is marked invalid.*
+8. Why log route templates instead of paths? *Paths and query strings carry ids and search
+   terms (patient data).*
+9. Why can't the login limit be per IP? *Behind the BFF, all logins arrive from the BFF's
+   address; per-IP limits belong at the reverse proxy.*
+
+### Advanced
+1. Why is delivery not exactly-once? *(a) The worker can die after running the rule but
+   before COMMIT: everything rolls back and the event is delivered again. (b) The same business
+   fact can be published twice (two outbox rows). So delivery is at-least-once. A database
+   effect still happens once: for one row, the rule's writes and `done` commit atomically;
+   across duplicate rows, the UNIQUE idempotency key dedupes. An external side effect (HTTP,
+   email) happens outside the transaction and could repeat - the receiver must dedupe.*
+2. How would you add an email reminder without duplicates? *Send the outbox event id as an
+   idempotency key to the email service, or record "sent" in the same DB transaction and
+   accept at-most-once for the email.*
+3. What happens to the outbox under 100× load? *More rows, more polling; index on
+   `(status, next_attempt_at)` keeps claims cheap; scale workers horizontally with SKIP LOCKED;
+   measure before adding a broker. Retention becomes necessary.*
+4. Your eval fixes were made after looking at the eval. What does that mean? *The 0
+   wrong-but-valid result is optimistic; build a held-out set before claiming generalisation.*
+5. How would you calibrate the indicator? *Collect reviewer outcomes per document, compute
+   accuracy per level (reliability diagram), then decide thresholds; needs hundreds of labels.*
+6. Readiness says ready but the model server is down. Is that right? *Yes - the model is
+   optional; rules-first paths still work. Readiness must reflect what makes the service
+   unable to serve, not every dependency.*
+7. Why is `'unsafe-inline'` in the console CSP and what would remove it? *Nonces force dynamic
+   rendering; SRI (experimental) or nonce-based CSP via the proxy are the options.*

@@ -211,3 +211,26 @@ Real problems hit while building, with root cause and fix. Great STAR-format int
   pathname runtime data → "URL data … outside of `<Suspense>`". Fix: nav inside `<Suspense>` with
   a no-highlight fallback. Also: the dev server only serves dev resources to `localhost`, so a
   page opened on `127.0.0.1:3000` never hydrated (buttons did nothing) — use `localhost:3000`.
+
+## M-029 The server's own access log leaked query strings (Day 7)
+- My middleware carefully logged route templates, but inside Docker uvicorn *also* printed
+  its default access line: `"GET /api/v1/patients?q=<search term> HTTP/1.1" 200`. Search
+  terms are patient data. Found by reading the container logs during the Compose check.
+- **Fix:** `--no-access-log` in the image; verified the term appears 0 times.
+- **Lesson:** audit the logs the *platform* writes, not only the ones you write.
+
+## M-030 Lazily-included routers changed the route template (Day 7)
+- FastAPI 0.165 wraps included routers (`_IncludedRouter`); the matched route's `path` was
+  `/patients/{patient_id}` without the `/api/v1` prefix. The access-log test caught it.
+- **Fix:** re-add the API prefix in `_route()`. **Lesson:** test log *content*, not just that a log line exists.
+
+## M-031 Hidden routes in the DOM broke E2E locators (Day 7)
+- After a Server Action redirect, Playwright's `getByText("Needs review")` matched 6-9
+  elements: Next 16 keeps previously visited routes mounted but hidden for instant back
+  navigation. **Fix:** wait for a detail-only heading, then filter locators with
+  `{ visible: true }`.
+
+## M-032 An empty secret passed the production guard (Day 7)
+- The guard only rejected the *default* dev secret; Compose passes `MEDOPS_JWT_SECRET=""` when
+  `.env` is missing → production would start with an empty HMAC key.
+- **Fix:** require ≥ 32 characters in production; test for "", short and default values.

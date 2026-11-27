@@ -30,13 +30,19 @@ this file lists what is implemented and what is missing, honestly.
 | UI role hiding | `lib/roles.ts` | cosmetic only — FastAPI RBAC is the enforcement (verified: clinician gets no booking UI) |
 
 ## Known gaps (to address before any real use)
-- No rate limiting / lockout on `/auth/login` (brute force). Plan: per-IP + per-account limiter.
+- Rate limits are **per process and in memory** (M7): with several API instances the effective
+  limit multiplies and counters reset on restart. A shared store (e.g. Redis) is the fix when
+  the API is scaled out. Per-IP limiting belongs at the edge (reverse proxy), because behind
+  the BFF every login reaches the API from the BFF's address.
 - No refresh tokens or revocation; stolen token valid ≤ 60 min.
-- No HTTPS termination config (would be at reverse proxy).
+- No HTTPS termination config (would be at a reverse proxy); HSTS is available behind
+  `MEDOPS_HSTS_ENABLED` / `MEDOPS_HTTPS` but off for localhost.
 - No encryption at rest beyond what the DB provides; no field-level encryption for PII.
 - Audit log is append-only by convention, not enforced (no DB-level immutability).
-- No Content-Security-Policy / security headers on the Next.js app yet (planned M7).
+- The console CSP allows `'unsafe-inline'` scripts (nonces would force fully dynamic
+  rendering); it still blocks third-party scripts, framing, plugins and cross-site form posts.
 - Logout deletes the cookie but the JWT itself stays valid until expiry (no server revocation).
+- No malware scanning or file-type checks: document intake accepts plain text only.
 - Dependency scanning (pip-audit / Dependabot) not yet in CI.
 - The app connects as the Postgres superuser `medops` in dev. Production should use a separate
   migration role (DDL) and an app role with only DML rights on these tables.
@@ -72,6 +78,35 @@ Residual: no rate limiting on `/agents/chat` (each LLM call costs seconds of loc
 proposals are confirmable by the creator only within 15 minutes but there is no second-person
 approval for sensitive actions.
 
-## AI-specific threats (M6, planned)
-- **Prompt injection via uploaded documents** → extracted text treated as data; uploads never
-  become knowledge-base sources without admin review.
+## Document intelligence + automation controls (M6, implemented)
+| Threat | Control | Evidence |
+|---|---|---|
+| Prompt injection in an uploaded document | (1) rules run first, so most documents never reach the model; (2) instruction-like-text tripwire disables the LLM for that document and forces the indicator to `low`; (3) JSON-schema output + code validation; (4) **grounding**: an LLM value must literally occur in the document; (5) every document needs human approval | eval: injection made llama3.2 output `urgency=urgent` before the fixes, 0 wrong-but-valid after (PROGRESS.md M6); tests for tripwire, grounding, "injection changes nothing" |
+| Extracted data applied unreviewed | documents are always `needs_review`; approval re-validates reviewer input server-side; contact updates go through `update_patient` in the approval transaction | tests: invalid override → 422 and patient unchanged; crash after the update → rolled back |
+| Wrong patient | matching never uses a name alone; MRN with disagreeing DOB/name → `conflict`, no patient preselected | tests |
+| Double approval / double processing | row lock (`FOR UPDATE`) + status check; outbox rows claimed with `SKIP LOCKED`; UNIQUE idempotency keys | concurrency tests on PostgreSQL |
+| Duplicate uploads | SHA-256 of normalised text is UNIQUE → 409 | test |
+| Patient data in automation payloads | outbox/audit payloads carry ids, types and statuses only | code review + tests |
+| Unauthorised access | intake, review and tasks: admin/staff; outbox inspection, run and retry: admin; clinician → 403 | tests + Playwright E2E |
+
+The tripwire is a heuristic and can be evaded by rephrasing; the other layers do not depend
+on it. The confidence indicator is a checklist, not a calibrated probability - it must not be
+used to auto-approve.
+
+## Hardening (M7, implemented)
+| Control | Where | Detail |
+|---|---|---|
+| Login rate limit | `identity/router.py`, `core/ratelimit.py` | 10 attempts / minute per email → 429 + `Retry-After`; even the right password is refused while blocked (no oracle) |
+| AI endpoint rate limit | `core/deps.ai_rate_limit` | 30 requests / minute per user, shared by `/assistant/ask`, `/agents/chat`, document upload (cost + abuse control) |
+| API security headers | `core/middleware.py` | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `CSP: default-src 'none'; frame-ancestors 'none'`, `Cache-Control: no-store` on `/api/*`; HSTS only when enabled |
+| Console security headers | `frontend/next.config.ts` | CSP (self only, `frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'`), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`; `X-Powered-By` removed |
+| No interactive docs in production | `main.py` | `/docs`, `/redoc`, `/openapi.json` → 404 when `environment=production` |
+| Strong secret required | `core/config.py` | production refuses a missing, default or < 32-character JWT secret |
+| Model traffic | `core/config.py` | Ollama/OpenAI-compatible base URLs must be HTTPS unless the host is local; API keys are `SecretStr` and never appear in errors (tested) |
+| Logs without patient data | `core/middleware.py`, `backend/Dockerfile` | access log records the route template, not the path or query string; uvicorn's own access log is disabled in the image (it printed query strings - found during the M7 Docker check) |
+| Request correlation | `core/middleware.py` | `X-Request-ID` accepted if well-formed (else replaced - no header injection), returned and logged |
+| Containers | Dockerfiles, compose | non-root users, `--frozen` locked dependencies, ports bound to 127.0.0.1, secrets from a git-ignored `.env` |
+
+Data egress: with `MEDOPS_LLM_PROVIDER=openai` and a hosted endpoint, document text and staff
+messages leave the machine. That requires a provider agreement (e.g. BAA/DPA) before any
+real data; this project uses synthetic data only and was verified against a local endpoint.

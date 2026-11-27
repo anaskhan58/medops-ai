@@ -5,6 +5,10 @@ MedOps AI: agentic healthcare **operations** platform (scheduling, admin RAG, do
 intelligence, workflow automation, NL analytics, admin dashboard). Portfolio project for
 SDE / AI-engineering interviews.
 
+## Status
+Milestones 1-7 complete; **feature freeze**. Only fixes, docs and preservation from here.
+Publishing to GitHub or deploying anywhere requires the owner's explicit approval.
+
 ## Hard rules
 - **Synthetic data only.** Never add real patient data or anything resembling it.
 - **No diagnosis or treatment features.** Agents answer administrative questions only and must
@@ -64,6 +68,22 @@ SDE / AI-engineering interviews.
   hand-write API shapes.
 - When editing, add imports before usages (dev hot-reload compiles in between).
 
+## Automation and documents rules (M6)
+- Side effects of events go through the outbox (`automation/outbox.py`), never directly in a
+  request. New rules derive an idempotency key from the business fact and use
+  `create_task_once`; never key on the delivery or event id alone.
+- Say "at-least-once delivery, effectively-once effects". Never claim exactly-once or zero loss.
+- Documents always land in `needs_review`; nothing extracted is applied without a human.
+- LLM-extracted values must pass `grounded()` and the same validators as rule output.
+- The confidence indicator is a validation checklist - never call it a probability or use it
+  to auto-approve. Never match a patient on name alone.
+- Re-run `scripts/eval_documents.py` (and with `--provider ollama`) after changing extraction.
+
+## Hardening rules (M7)
+- Never log request bodies, raw paths or query strings; the access log uses route templates.
+- Keep `--no-access-log` in the API image.
+- New endpoints that can call a model get `dependencies=[Depends(ai_rate_limit)]`.
+
 ## Database rules
 - Schema changes = new Alembic migration (`uv run alembic revision --autogenerate -m "..."`),
   then review it by hand. The app never calls `create_all`.
@@ -85,7 +105,13 @@ uv run pytest                                            # SQLite
 $env:MEDOPS_TEST_DATABASE_URL = "postgresql+psycopg://medops:medops@127.0.0.1:5433/medops_test"
 uv run pytest --cov=app                                  # PostgreSQL (full suite)
 uv run ruff check . ; uv run ruff format .
+uv run python -m app.worker [--once]                     # automation worker
+uv run python scripts/eval_documents.py [--provider ollama|openai]
 ```
+Full local stack (repo root; needs `.env` with MEDOPS_JWT_SECRET): `docker compose up -d --build`
+→ console http://localhost:3001, API 127.0.0.1:8001. E2E: `cd frontend ; npm run e2e`.
+Backups: `scripts/backup.sh`, `scripts/restore-drill.sh` (Git Bash). In dev, open the console
+on `localhost:3000`, not `127.0.0.1` (dev resources are blocked for other origins).
 PowerShell 5.1: never write config files with `Set-Content -Encoding utf8` (adds a BOM).
 
 ## Definition of done for a milestone

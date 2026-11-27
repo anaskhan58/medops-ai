@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.ratelimit import limiter
 from app.core.security import decode_access_token
 from app.modules.identity.models import Role, User
 
@@ -60,3 +61,10 @@ def require_roles(*roles: Role) -> Callable[[User], User]:
 
 AdminUser = Annotated[User, Depends(require_roles(Role.ADMIN))]
 OpsUser = Annotated[User, Depends(require_roles(Role.ADMIN, Role.STAFF))]
+
+
+def ai_rate_limit(user: CurrentUser) -> None:
+    """Per-user limit on endpoints that can call a language model (cost + abuse control)."""
+    s = get_settings()
+    if s.rate_limit_enabled:
+        limiter("ai", s.ai_requests_per_minute).hit(str(user.id))

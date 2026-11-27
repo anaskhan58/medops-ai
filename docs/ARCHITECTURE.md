@@ -1,5 +1,27 @@
 # Architecture
 
+## 0. System overview (as implemented, Milestone 7)
+```mermaid
+flowchart LR
+    U[Staff browser] -- HTTPS in a real deployment;<br/>HTTP on localhost --> W
+    subgraph Compose[docker compose - local deployment, ports bound to 127.0.0.1]
+        W[web: Next.js 16 standalone<br/>BFF + Server Actions<br/>httpOnly JWT cookie, CSP]
+        A[api: FastAPI modular monolith<br/>uvicorn, JSON logs, rate limits,<br/>/health/live + /health/ready]
+        K[worker: python -m app.worker<br/>outbox delivery, SKIP LOCKED]
+        M[migrate: one-shot<br/>alembic upgrade head<br/>+ demo seed]
+        D[(db: PostgreSQL 17 + pgvector<br/>business tables, audit_logs,<br/>outbox_events, knowledge vectors)]
+    end
+    L[[Model server - optional<br/>mock in-process / Ollama on host /<br/>any OpenAI-compatible endpoint]]
+    W -- server-side fetch, Bearer JWT --> A
+    A -- SQLAlchemy 2 / psycopg 3 --> D
+    K -- claim, handle, commit --> D
+    M --> D
+    A -. rules first; model only for gaps .-> L
+```
+The browser only ever talks to `web`. `web` holds the JWT in an httpOnly cookie and calls
+`api` server-to-server. `api` and `worker` are the same image with different commands; the
+worker shares no memory with the API - they coordinate only through PostgreSQL rows.
+
 ## 1. Style: modular monolith
 One deployable FastAPI process, internally split into **domain modules** with explicit
 boundaries. Each module owns its tables and exposes a service API; other modules call the
@@ -14,8 +36,11 @@ backend/app
 │   ├── types.py          UTCDateTime column type, utcnow()
 │   ├── security.py       bcrypt hashing, JWT create/decode
 │   ├── deps.py           CurrentUser, require_roles (RBAC), DbSession
-│   ├── errors.py         DomainError → 404/409/422
-│   └── events.py         DomainEvent, EventBus (in-process pub/sub)
+│   ├── errors.py         DomainError → 404/409/422 (429 via ratelimit)
+│   ├── events.py         DomainEvent, EventBus (in-process pub/sub)
+│   ├── logging.py        JSON-lines formatter (API + worker)
+│   ├── middleware.py     request id, access log (route templates only), security headers
+│   └── ratelimit.py      in-process sliding-window limiter (login, AI endpoints)
 ├── modules/
 │   ├── identity/         users, login, roles
 │   ├── patients/         synthetic patient admin records
@@ -24,13 +49,16 @@ backend/app
 │   ├── knowledge/        policy documents, chunking, embeddings, vector search
 │   ├── assistant/        guardrails, grounded prompting, citations, evaluation
 │   ├── agents/           LangGraph graph, rules NLU, scheduling/analytics agents, proposals
+│   ├── documents/        intake: extraction (rules + LLM fallback), matching, review
+│   ├── automation/       outbox, worker loop, rules → tasks, tasks + admin outbox API
 │   └── audit/            audit log (event subscriber) + admin read API
-├── llm/                  LLMProvider strategy: mock | ollama
+├── llm/                  LLMProvider strategy: mock | ollama | openai-compatible
 ├── models.py             imports all models (metadata registry)
 ├── seed.py               synthetic dataset generator (needs a migrated schema)
-└── main.py               app factory: routers, CORS, error handler, /health
+├── worker.py             worker entry point (python -m app.worker [--once]), SIGTERM-safe
+└── main.py               app factory: routers, middleware, error handler, health probes
 backend/migrations/       Alembic: env.py + versions/ (schema is owned here, not by the app)
-docker-compose.yml        PostgreSQL 17 + pgvector on 127.0.0.1:5433
+docker-compose.yml        db (+ migrate, api, worker, web for the full local stack)
 ```
 Each module follows **router → service → model**:
 
@@ -70,12 +98,64 @@ sequenceDiagram
     end
 ```
 
-## 3. Event-driven core
+## 3. Event-driven core: synchronous bus + transactional outbox (M6)
 `EventBus.publish(db, event)` calls subscribers **synchronously inside the caller's
-transaction**. Trade-off: simple and atomic (audit row can never be missing for a committed
-change) but a slow handler slows the request, and handlers can't run on another machine.
-Evolution path (documented in DESIGN_DECISIONS.md): transactional **outbox** table + worker
-when we need async automations (M6) or multiple instances.
+transaction**. Two subscribers matter:
+- `audit.handlers` writes an `audit_logs` row (metadata only).
+- `automation.outbox.enqueue` writes an `outbox_events` row for events a rule cares about.
+
+Both rows commit or roll back **with the business change** - no change without its event, no
+event without its change. The slow or failure-prone part (automation) runs later in the worker:
+
+```mermaid
+sequenceDiagram
+    participant S as service (e.g. documents.approve)
+    participant DB as PostgreSQL
+    participant W1 as worker 1
+    participant W2 as worker 2
+    S->>DB: UPDATE documents + INSERT audit_logs + INSERT outbox_events
+    S->>DB: COMMIT (one transaction)
+    W1->>DB: SELECT ... WHERE status='pending' AND next_attempt_at<=now<br/>ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
+    W2->>DB: same query - skips the row W1 holds, takes the next one
+    W1->>W1: rules.handle_event (idempotency key per business fact)
+    alt handler succeeds
+        W1->>DB: INSERT tasks ; UPDATE outbox SET status='done' ; COMMIT
+    else handler raises
+        W1->>DB: ROLLBACK (partial writes vanish)
+        W1->>DB: new tx: re-lock row, attempts+1, retry at now + 5s x 2^(n-1) (cap 300 s)<br/>or status='failed' after 5 attempts
+    end
+```
+**Semantics, stated precisely.** Delivery is *at-least-once*: a crash between handling and
+committing leaves the row `pending`, so it is handled again; duplicate events can also exist.
+Business effects are *effectively-once* because each rule derives an idempotency key from the
+business fact (`referral_booking:<document id>`) and `tasks.idempotency_key` is UNIQUE - the
+constraint is the backstop when two workers race past the application check. This is not
+exactly-once delivery, and nothing here guarantees zero data loss: that depends on PostgreSQL
+durability and backups (docs/RELIABILITY.md).
+
+## 3b. Document intelligence (M6)
+```mermaid
+flowchart TD
+    T[Plain-text synthetic document] --> H{SHA-256 seen before?}
+    H -- yes --> X409[409 duplicate]
+    H -- no --> I{Instruction-like text?<br/>injection tripwire}
+    I -- yes --> NL[LLM disabled for this document<br/>indicator forced low]
+    I -- no --> C
+    NL --> C{classify by keyword rules}
+    C -- tie / no signal --> CL[LLM DocTypeChoice<br/>JSON schema] --> F
+    C -- clear --> F[labelled-line extraction per type]
+    F -- required fields missing --> FL[ONE LLM call: DocumentFields<br/>fills only what rules missed]
+    F --> N
+    FL --> G[grounding: LLM value must occur in the text] --> N
+    N[normalise + validate in code:<br/>ISO dates, ambiguous 03/02 refused, MRN, member id,<br/>specialty aliases, negation-aware urgency, email]
+    N --> PM[patient match: mrn+dob / mrn / name+dob /<br/>conflict / ambiguous / none - never name only]
+    PM --> AS[validation-based indicator high/medium/low + reasons<br/>NOT a calibrated probability]
+    AS --> R[(documents: needs_review<br/>+ audit + outbox in one transaction)]
+    R --> HR{Human review}
+    HR -- approve --> AP[lock row, re-validate corrections,<br/>apply contact update to patient,<br/>status approved - one transaction]
+    HR -- reject --> RJ[status rejected + note]
+```
+Every document waits for a person; nothing extracted is applied automatically.
 
 ## 4a. RAG admin assistant (implemented, M4)
 
@@ -140,20 +220,17 @@ LangGraph usage: `StateGraph(AgentState, context_schema=AgentContext)`; nodes re
 `operator.add` reducer; conditional edges after `guard` and `route`. No checkpointer is needed
 because human-in-the-loop state lives in our own `agent_proposals` table (DD-028).
 
-## 5. Infrastructure
-```mermaid
-flowchart LR
-    subgraph Host[Developer machine]
-        API[uvicorn app.main:app] -- psycopg 3, 127.0.0.1:5433 --> PG
-        ALE[alembic upgrade head] --> PG
-        subgraph Docker
-            PG[(pgvector/pgvector:pg17<br/>medops + medops_test)]
-        end
-        OLL[Ollama :11434] -.optional.- API
-    end
-```
-Implemented (M2): `db` service. Target (M7): add `backend` and `frontend` images to the same
-Compose file. No Redis until a feature needs cross-process state.
+## 5. Infrastructure (M7)
+Two ways to run, same code:
+- **From source (development):** `docker compose up -d db`, then uvicorn (8000), the worker and
+  `next dev` (3000) on the host.
+- **Full local stack:** `docker compose up -d --build` → `db` (5433), `migrate` (one-shot),
+  `api` (8001), `worker`, `web` (3001). Images run as non-root users; health checks use
+  `/health/ready` (API) and `/login` (web). See docs/DEPLOYMENT.md.
+
+Not present on purpose: Kubernetes, a message broker, Redis, a separate vector database. The
+outbox table is the queue; PostgreSQL row locks coordinate workers; pgvector holds embeddings.
+Each would be added only when a measured need appears (DESIGN_DECISIONS.md DD-011, DD-033).
 
 ## 6. Frontend: Next.js backend-for-frontend (M3)
 

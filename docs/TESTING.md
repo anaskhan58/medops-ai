@@ -10,14 +10,15 @@ $env:MEDOPS_TEST_DATABASE_URL = "postgresql+psycopg://medops:medops@127.0.0.1:54
 uv run pytest --cov=app --cov-report=term-missing
 ```
 
-## Latest results (2026-11-27, Milestone 5)
+## Latest results (2026-11-27, Milestone 7) - see docs/VERIFICATION_REPORT.md
 | Run | Result |
 |---|---|
-| Backend, SQLite | `153 passed, 5 skipped` (PostgreSQL-only tests skipped) |
-| Backend, PostgreSQL 17.12 | `158 passed`, coverage **93%** (2242 statements, 161 missed), SQLAlchemy warnings as errors |
-| Frontend (Vitest) | `33 passed`; lint, typecheck, build clean |
+| Backend, SQLite | `211 passed, 7 skipped` (PostgreSQL-only tests skipped) |
+| Backend, PostgreSQL 17 | `218 passed`, coverage **93%** (3266 statements, 235 missed) |
+| Frontend (Vitest) | `40 passed`; lint, typecheck, production build clean |
+| E2E (Playwright 1.65.1, Chromium) | `6 passed` against the Docker Compose stack |
 | Lint | ruff check + format: clean |
-| GitHub Actions | **not run yet** (repo not pushed) |
+| GitHub Actions | **not run** (repo not pushed) |
 
 Lowest-coverage files and why: `app/llm/ollama.py` 39% (needs a live Ollama — will get an
 opt-in integration test in M4); `app/seed.py` 76% (the CLI `main()` isn't exercised;
@@ -105,9 +106,40 @@ npm run lint ; npm run typecheck ; npm run build
 | Contract | regenerated OpenAPI + TS types must match committed files | CI `frontend` job |
 | Manual browser walkthrough | login/redirects, dashboard numbers, search, booking, **stale-slot 409 + refresh**, cancel, role-based UI, httpOnly cookie | PROGRESS.md Day 3 |
 
-Async Server Components can't be rendered by Vitest, so page-level behaviour is covered by the
-browser walkthrough (manual for now; Playwright E2E planned for M7).
+Async Server Components can't be rendered by Vitest, so page-level behaviour is covered by
+browser walkthroughs and the Playwright E2E suite (M7).
+
+## Documents and automation (M6) - `test_documents.py`, `test_automation.py`
+- Unit: normalisers (dates incl. ambiguous `12/04/1988`, MRN, urgency incl. "not urgent",
+  specialty aliases, phone, email), classifier ties, grounding, injection tripwire.
+- Pipeline through the API: match methods (`mrn+dob`, `conflict`, `name+dob`, never name-only),
+  indicator levels, LLM fallback with a fake structured provider, duplicates (409).
+- Review: approve applies a contact update atomically; a crash after the patient update rolls
+  everything back; reviewer input re-validated; reject; permissions.
+- Outbox: row rolls back with the change; only automation events enqueued; duplicate events
+  and redelivery → one task; handler failure → rollback, backoff, `failed`, admin retry.
+- PostgreSQL concurrency: 4 workers × 40 events → each processed exactly once
+  (`attempts = 1`); two workers racing duplicates → UNIQUE backstop → one task.
+- Eval floor: the synthetic document set with rules only must keep labelled fields 100 % and
+  zero wrong-but-valid values.
+
+## Hardening (M7) - `test_hardening.py`
+Security headers, request-id echo/replacement, access log records route templates (a search
+term must not appear), liveness/readiness (incl. schema behind → 503), login and AI rate
+limits (429 + `Retry-After`), sliding-window unit test with a fake clock, production settings
+(secret strength, docs hidden, HTTPS for remote model servers), OpenAI-compatible provider via
+`httpx.MockTransport` (request shape, auth header, embeddings order, key never in errors).
+
+## End-to-end (M7) - `frontend/e2e/console.spec.ts`
+Runs against a running stack (`docker compose up -d --build`, then `npm run e2e` in
+`frontend/`): sign-in redirect round trip; upload → review → approve by MRN → worker creates
+the booking task; prompt-injection sample flagged with 0 model calls; clinician blocked from
+operations pages; console + API security headers and production `/docs` 404; login rate limit.
+Gotcha found: Next 16 keeps visited routes mounted but hidden, so text locators must filter
+`{ visible: true }`.
 
 ## Not covered yet (honest list)
-- Live Ollama calls; automated E2E browser tests; load/performance (no benchmarks run, none claimed).
+- Load/performance (no benchmarks run, none claimed); worker throughput.
+- Live model calls are not in the automated suite (evals are run by hand; results in PROGRESS.md).
+- E2E is not in CI; it was run locally against Docker only.
 - Clock-sensitive edge: `test_today_counts` assumes the test doesn't straddle UTC midnight.

@@ -18,7 +18,11 @@ export async function setSession(token: string, maxAgeSeconds: number): Promise<
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax", // not sent on cross-site POSTs -> basic CSRF protection
-    secure: process.env.NODE_ENV === "production",
+    // Production default: HTTPS-only cookie (browsers also accept it on http://localhost).
+    // MEDOPS_COOKIE_SECURE=false only for a plain-HTTP demo on another host name.
+    secure: process.env.MEDOPS_COOKIE_SECURE
+      ? process.env.MEDOPS_COOKIE_SECURE === "true"
+      : process.env.NODE_ENV === "production",
     path: "/",
     maxAge: maxAgeSeconds, // cookie dies when the JWT expires
   });

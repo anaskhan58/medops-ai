@@ -16,8 +16,9 @@ claims). Target: 20 min talk + 10 min Q&A.
 | 9 | 2 | Dashboard demo | Live: login → KPIs → book → **two tabs, same slot → 409 + refreshed slots** → cancel; BFF diagram (ARCHITECTURE §6) | ✅ |
 | 10 | 2 | RAG assistant | Pipeline diagram (ARCHITECTURE §4a), eval table mock vs nomic, threshold sweep, live: policy question with citations → medical question refused in 0 ms → out-of-scope "no answer"; the llama paraphrase slip | ✅ |
 | 11 | 2 | Multi-agent | Graph diagram (ARCHITECTURE §4); live: availability (0 model calls) → booking proposal → Confirm → appointment; messy request → 1 LLM call; trace panel; eval table rules vs LLM; the optional-keys bug | ✅ |
-| 12 | 1 | Docs + automation | Extraction validation, event-driven rules | ⏳ M6 |
-| 13 | 1 | Testing | Test pyramid, counts from latest run, what isn't tested | ✅ (update counts) |
+| 12 | 2 | Docs + automation | Pipeline diagram (ARCHITECTURE §3b): rules → 1 constrained call → grounding → validation → human review; eval table 41/59 → 56/59 (2 wrong-but-valid) → 55/59 (0); outbox sequence (§3): one transaction, SKIP LOCKED, at-least-once vs effectively-once; live: upload → approve → task appears | ✅ |
+| 12b | 1 | Hardening + deployment | Compose stack diagram (§0), probes (DB down → ready 503), rate limits, headers, logs without query strings (the uvicorn access-log find), backup/restore drill 12/12 tables | ✅ |
+| 13 | 1 | Testing | 218 backend (PostgreSQL, 93 %), 40 Vitest, 6 Playwright E2E; concurrency tests; what isn't tested (load, CI never run) | ✅ |
 | 14 | 1 | Lessons learned | 2–3 stories from learning/MISTAKES.md | ✅ |
 | 15 | 1 | Limitations & next | From PROJECT_MASTERY.md | ✅ |
 
@@ -67,7 +68,19 @@ Confirm, and the normal booking service runs inside one locked transaction. I me
 hybrid: patient extraction 3 of 6 with rules, 6 of 6 with the model's help — and I'll show you
 the bug where the model was silently dropping fields, and how I proved it was my schema."
 
-## Demo checklist
+## Speaker notes - slide 12
+"Two numbers matter on this slide. With rules only, 41 of 59 fields; with the local model,
+56 - but two of those were *wrong values that looked valid*, which is the dangerous kind. One
+was my bug ('not urgent' read as urgent); one was the model obeying an injected instruction.
+After the fixes: 55 correct, zero wrong-but-valid, and the four missing are the injection
+document where I switch the model off on purpose. And I'll be honest - I fixed against this
+set, so it's a regression check, not a benchmark."
+
+## Demo checklist (final: Docker stack)
+`docker compose up -d --build` → http://localhost:3001; follow the five-minute script in
+PROJECT_MASTERY.md. Backup: `scripts/backup.sh` then `scripts/restore-drill.sh`.
+
+## Demo checklist (from source, M5)
 `docker compose up -d db`, `alembic upgrade head`, seed (`python -m app.seed --reset`), start
 API and `npm run dev`; console demo above; then API view: open `/docs`, `/health` (shows revision), login as staff, dashboard summary, show
 availability, book, re-book same slot → 409, login as provider → 403 on booking, admin →

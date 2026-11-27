@@ -3,14 +3,19 @@
 Base path `/api/v1`. Interactive docs: `GET /docs` (Swagger UI), schema: `GET /openapi.json`.
 Auth: `Authorization: Bearer <access_token>` from `/auth/login`.
 Errors: JSON `{"detail": ...}`. 401 unauthenticated · 403 wrong role · 404 not found ·
-409 conflict · 422 validation or business-rule violation.
+409 conflict · 422 validation or business-rule violation · 429 rate limited (`Retry-After`
+header) · 503 dependency unavailable. Every response carries `X-Request-ID`.
+In production mode (`MEDOPS_ENVIRONMENT=production`) `/docs`, `/redoc` and `/openapi.json` are
+disabled.
 
 Roles: **A** = admin, **S** = staff, **P** = provider.
 
 ## Ops
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/health` | none | `{"status":"ok","database":"postgresql","schema_revision":"b7e2c91d4a10"}`. `status` becomes `degraded: run alembic upgrade head` if migrations were never applied |
+| GET | `/health` | none | `{"status":"ok","database":"postgresql","schema_revision":"e3a9c4b1f2d6"}`. `status` becomes `degraded: run alembic upgrade head` if migrations were never applied |
+| GET | `/health/live` | none | `{"status":"ok"}` - process is up (no DB access) |
+| GET | `/health/ready` | none | 200 `{"status":"ok","schema_revision":…,"expected":…}`; **503** when the DB is unreachable or not at the expected migration |
 
 ## Dashboard / analytics
 | Method | Path | Roles | Description |
@@ -104,6 +109,30 @@ The frontend's TypeScript types are generated from this API's OpenAPI document:
 }
 ```
 `options[].message` is a canonical, rule-parsable request: the UI sends it as the next message.
+
+## Documents (M6)
+| Method | Path | Roles | Notes |
+|---|---|---|---|
+| POST | `/documents` | A S | `{filename, text (20-20000 chars)}` → 201 `IntakeDocumentOut`: type, fields (value/raw/source/valid/note), match, candidates, indicator + reasons, `llm_calls`. Always `needs_review`. 409 duplicate text. Rate limited (AI budget) |
+| GET | `/documents?status=needs_review&limit=50` | A S | `IntakeDocumentSummary[]`, newest first |
+| GET | `/documents/{id}` | A S | full detail incl. text |
+| POST | `/documents/{id}/approve` | A S | `{patient_id, fields: {name: corrected value}, doc_type?}`; re-validates; applies contact updates; 409 if not `needs_review`; 422 on missing/invalid fields |
+| POST | `/documents/{id}/reject` | A S | `{note (3-300)}` |
+
+## Tasks and automation (M6)
+| Method | Path | Roles | Notes |
+|---|---|---|---|
+| GET | `/tasks?status=open&limit=100` | A S | ordered by status, due date |
+| PATCH | `/tasks/{id}` | A S | `{status?: open/in_progress/done/cancelled, assign_to_me?: bool}`; row-locked; done/cancelled are final (422) |
+| GET | `/automation/outbox?status=&limit=50` | A | `{counts: {pending, done, failed}, events: [...]}` |
+| POST | `/automation/run` | A | process due events now → `{processed, retried, failed, errors}` (the worker does this continuously) |
+| POST | `/automation/outbox/{id}/retry` | A | `failed` → `pending`, attempts reset; 422 for other statuses |
+
+## Rate limits (M7)
+| Endpoint(s) | Limit | Key |
+|---|---|---|
+| `POST /auth/login` | 10 / minute | email address (case-insensitive) |
+| `POST /assistant/ask`, `POST /agents/chat`, `POST /documents` | 30 / minute, shared | user id |
 
 ## Audit
 | Method | Path | Roles | Notes |

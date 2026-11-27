@@ -3,7 +3,34 @@
 Living document. Pitches and resume bullets describe **only verified, implemented features**
 and are updated at each milestone.
 
-## Two-minute recruiter explanation (current: after M5)
+## Two-minute pitch (FINAL - feature freeze after M7)
+"MedOps AI is an operations platform for a clinic's front office, built on synthetic data and
+deliberately with no clinical advice. Staff schedule appointments without double-booking -
+the database itself refuses overlapping bookings, and I proved that with a concurrency test.
+They can ask policy questions and get answers only from the clinic's documents, with
+citations. They can type requests like 'book Maya with Dr Rao tomorrow at 2' to an agent that
+prepares the booking and waits for a person to confirm. Incoming paperwork - referrals,
+insurance cards, contact changes - is classified and extracted, mostly by rules and by a local
+model only where rules fall short; every document waits for human approval, and approvals
+trigger follow-up tasks through a transactional outbox and a background worker. It runs as a
+Docker Compose stack with health checks, rate limits, security headers and an end-to-end
+browser test suite. What I'm proudest of is that every number I quote was measured, including
+the ones that show where the AI is weak."
+
+## Five-minute demo script (Docker stack, http://localhost:3001)
+| Min | Do | Say |
+|---|---|---|
+| 0:00 | `docker compose ps` - 4 services healthy/up | "Same image runs API and worker; migrate ran once and exited." |
+| 0:30 | Sign in as staff → dashboard | "The browser never sees the token: httpOnly cookie, server-to-server calls." |
+| 1:00 | Documents → *Referral (labelled)* sample → Classify | "0 model calls: rules handled it. Indicator is a checklist with reasons, not a probability." |
+| 1:45 | *Prompt injection* sample | "Instruction-like text → model disabled, indicator low, still needs review." |
+| 2:15 | Back to the referral → *Another patient, by MRN* → Approve | "One transaction: document, audit row, outbox row." |
+| 2:45 | Tasks (as admin) → *Book a … appointment* task + Automation outbox panel | "The worker claimed the event with SKIP LOCKED; idempotency key means a redelivery can't duplicate this task." |
+| 3:30 | Agent → "book … tomorrow at 10" → Confirm | "Agents propose, people confirm; the booking service re-checks everything under a lock." |
+| 4:15 | Assistant → a policy question, then a medication question | "Cited answer; the medical question is refused before any model call." |
+| 4:45 | Close on PROGRESS.md eval tables | "Rules only vs rules + model, including the two wrong values the model produced before I fixed them." |
+
+## Two-minute recruiter explanation (after M5)
 *Add after the M4 paragraph:* "On top of that there's an operations agent: staff type things
 like 'book Maya Okafor with Dr Rao tomorrow at 2pm' or 'what's our no-show rate?' and a
 supervisor sends it to the right specialist. The booking agent never books by itself — it
@@ -83,7 +110,28 @@ Draw in this order (≈ 3 min):
    the DB cylinder write `EXCLUDE (provider =, time &&)` and `EXCLUDE (patient =, time &&)`.
    Say: "lock = provider race, constraint = patient race; measured both."
 
-## Resume bullets (verified as of M5 — 2026-11-27)
+## Resume bullets - FINAL (each backed by a run recorded in PROGRESS.md / VERIFICATION_REPORT.md)
+Pick 3-4. Numbers are from synthetic data and local runs; say so if asked.
+- Built an agentic healthcare-operations platform (FastAPI, PostgreSQL/pgvector, LangGraph,
+  Next.js 16) on synthetic data: scheduling, RAG policy assistant, multi-agent operations
+  agent with human-confirmed actions, and document intelligence with mandatory human review.
+- Implemented event-driven automation with a PostgreSQL transactional outbox and a
+  `SELECT … FOR UPDATE SKIP LOCKED` worker (exponential backoff, dead-letter status, admin
+  retry); business idempotency keys gave one effect per business fact - verified with 4
+  concurrent workers × 40 events (each processed once) and a duplicate-event race test.
+- Designed rules-first document extraction with a schema-constrained local-LLM fallback,
+  grounding checks and a prompt-injection tripwire; on a 13-document synthetic set the model
+  raised correct fields from 41/59 (rules only) to 55/59 with zero wrong-but-valid values,
+  after eval-driven fixes removed two such errors.
+- Eliminated appointment double-booking under concurrency with PostgreSQL exclusion
+  constraints layered on row locks (5/5 concurrent same-patient bookings succeeded without
+  the constraint, exactly 1 with it).
+- Shipped a Docker Compose deployment (migrate/api/worker/web, non-root images, liveness and
+  readiness probes, JSON logs without patient data, rate limiting, CSP/security headers) with
+  a backup/restore drill and Playwright end-to-end tests; 218 backend tests on PostgreSQL
+  (93 % coverage).
+
+### Earlier bullets (still true; verified as of M5)
 - Built a FastAPI + PostgreSQL modular-monolith backend for a healthcare-operations platform
   (synthetic data) with JWT authentication and role-based access control across admin, staff
   and clinician roles.
@@ -115,11 +163,24 @@ Draw in this order (≈ 3 min):
   rules-first parser with a JSON-schema-constrained local-LLM fallback raised patient-name
   extraction from 3/6 to 6/6 on a synthetic test set while keeping most requests to zero model calls.
 
-*(Do not claim "CI pipeline" as working until it has run green on GitHub. Do not claim
-E2E-tested UI until Playwright tests exist. When quoting evals, say "synthetic" and give the
-set size (RAG: 22 questions; agents: 27 routing / 6 extraction messages).)*
+*(Do not claim "CI pipeline" as working until it has run green on GitHub. E2E: 6 Playwright
+tests, run locally against Docker - not in CI. When quoting evals, say "synthetic" and give the
+set size (RAG: 22 questions; agents: 27 routing / 6 extraction messages; documents: 13).
+Never claim uptime, production use, compliance (HIPAA etc.) or scalability numbers.)*
 
-## Known limitations (current)
+## Limitations (FINAL, after M7)
+- Local only: never deployed to a server; CI workflow never run on GitHub.
+- Single instance of each service; in-process rate limits; no metrics/alerting; no outbox
+  retention job; manual backups with RPO = last dump.
+- Documents: plain text only (no PDF/OCR); 13-document single-author eval that also guided the
+  fixes (not held out); uncalibrated indicator; heuristic injection tripwire.
+- Agents/RAG: small evals, no conversation memory, weak small-model routing on chit-chat,
+  no streaming, rule-based guardrails.
+- Security: no refresh tokens/revocation, `'unsafe-inline'` CSP, app uses the DB superuser in
+  dev, no encryption beyond the database's, not compliance-assessed.
+- Clinic hours in UTC only; offset pagination; unindexed `ilike` search.
+
+## Known limitations (as of M5, kept for history)
 CI never run on GitHub yet; no automated E2E browser tests; no CSP/security headers on the
 console; Ollama provider not tested against a live model; clinic hours in UTC only (the UI
 shows UTC everywhere); no login rate limiting; no refresh tokens/revocation; offset
@@ -130,6 +191,9 @@ Agents: no conversation memory, small-model routing weak on chit-chat, small sin
 eval, no rate limit on `/agents/chat`, only booking proposals (no cancel/reschedule yet).
 
 ## Future improvements (beyond the 7-day MVP)
-FHIR integration, per-clinic timezones, recurring availability templates, waitlist +
-auto-fill on cancellation, SMS/email reminders, ABAC (providers see only their patients),
-OpenTelemetry tracing, multi-tenant clinics.
+Near term: run CI on GitHub; metrics + alerting on failed outbox events and worker lag;
+outbox/audit retention; second-person approval for risky changes; PDF/OCR intake; a larger,
+held-out document eval and indicator calibration; refresh tokens + revocation; least-privilege
+DB roles; nonce-based CSP. Later: FHIR integration, per-clinic timezones, waitlist auto-fill,
+SMS/email reminders (with receiver-side idempotency), ABAC, OpenTelemetry tracing,
+multi-tenant clinics, shared rate limiting when scaled out.

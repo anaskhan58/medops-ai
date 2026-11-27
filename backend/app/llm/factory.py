@@ -4,6 +4,7 @@ from app.core.config import Settings, get_settings
 from app.llm.base import LLMProvider
 from app.llm.mock import MockLLMProvider
 from app.llm.ollama import OllamaProvider
+from app.llm.openai_compat import OpenAICompatibleProvider
 
 
 def get_llm_provider(settings: Settings | None = None) -> LLMProvider:
@@ -15,8 +16,15 @@ def get_llm_provider(settings: Settings | None = None) -> LLMProvider:
             return OllamaProvider(
                 s.llm_base_url, s.llm_model, s.llm_embed_model, s.llm_timeout_seconds
             )
+        case "openai":
+            key = s.llm_api_key.get_secret_value() if s.llm_api_key else None
+            return OpenAICompatibleProvider(
+                s.llm_base_url, s.llm_model, s.llm_embed_model, s.llm_timeout_seconds, api_key=key
+            )
         case other:
-            raise ValueError(f"unknown MEDOPS_LLM_PROVIDER {other!r} (expected mock | ollama)")
+            raise ValueError(
+                f"unknown MEDOPS_LLM_PROVIDER {other!r} (expected mock | ollama | openai)"
+            )
 
 
 @lru_cache

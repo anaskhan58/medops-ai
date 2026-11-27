@@ -200,3 +200,54 @@ ordering — future).
 ## DD-011 Redis deferred
 No feature in M1 needs shared cross-process state. Adding it now = one more service to run and
 explain with no benefit. Candidates later: rate limiting across instances, token denylist, job queue.
+
+## DD-033 Transactional outbox in PostgreSQL, not a message broker (M6)
+- **Decision:** automation events are rows in `outbox_events`, written by an event-bus handler
+  inside the business transaction; a worker polls with `FOR UPDATE SKIP LOCKED`.
+- **Why:** atomic with the change (no dual-write problem), no new infrastructure, inspectable
+  with SQL, retries and dead letters are columns.
+- **Alternatives:** Kafka/RabbitMQ/Redis streams (another system to run and still needs an
+  outbox for atomicity); Celery (same); `LISTEN/NOTIFY` (not durable on its own).
+- **Cost:** polling latency (2 s) and DB load from polling; fine at this scale.
+
+## DD-034 At-least-once delivery + business idempotency keys (M6)
+- Exactly-once delivery is not achievable across a crash boundary without coupling; instead
+  every effect is keyed by the business fact and the key is UNIQUE. A redelivered or duplicate
+  event finds the task and does nothing. The UNIQUE constraint covers the race the
+  application check cannot see (two workers, two duplicate events, same moment).
+
+## DD-035 One event per transaction; failures recorded in a separate transaction (M6)
+- Keeps a bad event from rolling back good ones, keeps locks short, and lets the failure be
+  recorded even though the handler's transaction was rolled back. Exponential backoff with a
+  cap; `failed` after 5 attempts so a poison event cannot loop forever.
+
+## DD-036 Rules-first document extraction; the LLM fills gaps and must be grounded (M6)
+- Labelled documents are handled by rules with zero model calls (35/35 fields in the eval).
+  The model is called once, only for missing required fields, with a JSON schema; its values
+  must appear in the text (grounding) and pass the same validators as rule output.
+- **Alternative:** send every document to the model - slower (≈13 s per prose document
+  locally), costs more with a hosted API, and widens the prompt-injection surface.
+
+## DD-037 Confidence as a validation checklist, not a probability (M6)
+- `high/medium/low` + reasons summarise which checks passed. Calibrating a probability needs
+  labelled outcomes we do not have; presenting an uncalibrated number as "92 % confident"
+  would mislead reviewers. The indicator orders the review queue; it never auto-approves.
+
+## DD-038 Mandatory human review; never match a patient by name alone (M6)
+- The cost of applying a wrong contact change to the wrong patient is far higher than the
+  cost of one click. Matching uses MRN and/or name + date of birth; disagreements become
+  `conflict`.
+
+## DD-039 In-process rate limiting (M7)
+- Sliding window per key in memory: enough for one API process, zero infrastructure. The
+  documented limit: multiple instances need a shared counter (Redis would then be justified,
+  per DD-011). Login is limited per email, not per IP, because behind the BFF all requests
+  share one source address; per-IP limits belong at the reverse proxy.
+
+## DD-040 OpenAI-compatible provider over plain HTTP, not a vendor SDK (M7)
+- One adapter covers hosted APIs and local servers (Ollama `/v1`, vLLM, LM Studio); verified
+  locally against Ollama with no paid calls. Remote model servers must use HTTPS.
+
+## DD-041 Docker Compose for the local deployment (M7)
+- `db`, one-shot `migrate`, `api`, `worker`, `web`; the API image doubles as the worker image.
+  Kubernetes, service meshes and managed queues were deliberately not introduced.

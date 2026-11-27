@@ -163,5 +163,67 @@ Index `ix_agent_proposals_owner_status (created_by_id, status)`. Confirmation ta
 proposal status commit together. Agent runs themselves are not stored as rows; their metadata
 is in `audit_logs` (`agent.run`).
 
-## Planned tables
-`documents`, `extractions`, `tasks`, `workflow_rules` (M6).
+## Documents, tasks, outbox (M6, migration `e3a9c4b1f2d6`)
+**documents** - one row per uploaded synthetic document and everything derived from it.
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| filename | varchar(200) | |
+| sha256 | varchar(64) UNIQUE | of the normalised text: duplicate-upload guard (409) |
+| text | text | the document itself (synthetic) |
+| doc_type | varchar(20) | `referral / insurance / contact_update / unknown` |
+| classified_by | varchar(10) | `rules / llm / none` |
+| fields | JSON | `{name: {value, raw, source: rules/llm/reviewer, valid, note}}` |
+| match_method | varchar(20) | `mrn+dob / mrn / name+dob / conflict / ambiguous / none` |
+| candidate_patient_ids | JSON | shown to the reviewer |
+| patient_id | uuid FK patients null | only for confident matches, or after approval |
+| confidence | varchar(10) | `high / medium / low` - validation checklist, not a probability |
+| confidence_reasons | JSON | why (shown in the UI) |
+| llm_calls | int | model calls spent on this document |
+| status | varchar(20), indexed | `needs_review → approved / rejected` |
+| uploaded_by_id, reviewed_by_id | uuid FK users | |
+| reviewed_at, review_note, created_at, updated_at | | |
+
+**tasks** - staff work items, created by automation rules.
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| kind | varchar(40) | `no_show_follow_up / short_notice_confirm / review_document / referral_booking` |
+| title, details | varchar | ids and dates only, no free text from documents |
+| status | varchar(20) | `open → in_progress → done / cancelled` (done/cancelled are final) |
+| priority | varchar(20) | `low / normal / high` |
+| patient_id, appointment_id, document_id | uuid FK null | what the task is about |
+| assignee_id, completed_by_id | uuid FK users null | |
+| **idempotency_key** | varchar(120) **UNIQUE** | business fact, e.g. `no_show_follow_up:<appointment id>`: at most one task per fact |
+| source_event_id | varchar(36) | outbox event that created it (tracing) |
+| due_at, created_at, updated_at, completed_at | timestamp | |
+Index `ix_tasks_status_due (status, due_at)` for the task list.
+
+**outbox_events** - the transactional outbox (the queue).
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| name | varchar(80) | e.g. `appointment.no_show`, `document.approved` |
+| entity_type, entity_id, actor_id | varchar | ids only |
+| payload | JSON | small, no patient values |
+| occurred_at | timestamp | when the business change happened |
+| status | varchar(20) | `pending → done`, or `failed` after 5 attempts |
+| attempts | int | |
+| next_attempt_at | timestamp | backoff: 5 s · 2^(attempts-1), cap 300 s |
+| last_error | varchar(500) null | exception type + message |
+| processed_at, created_at | timestamp | |
+Index `ix_outbox_events_status_next (status, next_attempt_at)` serves the claim query
+`WHERE status='pending' AND next_attempt_at <= now ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED`.
+
+### Transaction boundaries (who commits what together)
+| Operation | One transaction contains |
+|---|---|
+| Upload document | `documents` row + `audit_logs` row + `outbox_events` row |
+| Approve document | row lock on the document, patient update (contact change), document status, 2 audit rows, outbox row |
+| Worker: handle event | row lock on the event, rule writes (`tasks` insert/update), event `done` |
+| Worker: record failure | (separate transaction, after rollback) re-lock, attempts+1, next_attempt_at or `failed` |
+| Book appointment / confirm proposal | provider lock, appointment, proposal status, audit, outbox |
+
+## Not implemented
+No retention/archival for `audit_logs` and `outbox_events`; no row-level security; no
+partitioning (not needed at this data size).

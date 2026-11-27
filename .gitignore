@@ -27,3 +27,10 @@ Thumbs.db
 .coverage
 htmlcov/
 
+
+# Playwright
+frontend/playwright-report/
+frontend/test-results/
+
+# Backups (may contain data)
+backups/

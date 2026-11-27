@@ -1,1 +1,2 @@
-* text=auto eol=lf
+# Shell scripts must keep LF endings (bash fails on CRLF)
+*.sh text eol=lf

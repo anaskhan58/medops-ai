@@ -119,3 +119,21 @@ Cover the right column, answer aloud, then check. Add a ✔ each day you get it 
 
 ## Spaced-repetition schedule
 Day 1 learn → Day 2 → Day 4 → Day 7 → Day 14. Re-test only the rows you missed.
+
+## M6 one-liners
+- Outbox row is written **in the same transaction** as the change → no lost/phantom events.
+- Worker claim = `FOR UPDATE SKIP LOCKED`, one event per transaction.
+- At-least-once delivery, effectively-once effects (idempotency key + UNIQUE).
+- Failure → rollback → new transaction records attempt; backoff 5 s ·2^(n-1), cap 300 s; `failed` at 5.
+- Documents: rules first, one schema-constrained call for gaps, grounding, code validation.
+- Never match a patient by name alone; MRN + DOB disagreement = `conflict`.
+- Confidence = checklist with reasons, not a probability; never auto-approves.
+- Eval: rules 41/59 → model 56/59 with 2 wrong-but-valid → fixed → 55/59 with 0.
+
+## M7 one-liners
+- Live = process up; ready = DB reachable + expected migration (503 otherwise).
+- Rate limits: login 10/min per email; AI 30/min per user; in-process (single instance).
+- Log route templates, never paths/query strings; uvicorn access log disabled in the image.
+- CSP without nonces keeps the static shell; `'unsafe-inline'` is the documented cost.
+- Compose: db → migrate (one-shot) → api + worker (same image) → web; ports on 127.0.0.1.
+- Backup via `pg_dump -Fc` + `docker compose cp` (never a PowerShell pipe); restore drill compares counts.

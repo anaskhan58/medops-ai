@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.core.config import get_settings
 from app.core.deps import AdminUser, CurrentUser, DbSession
+from app.core.ratelimit import limiter
 from app.core.security import create_access_token
 from app.modules.identity import service
 from app.modules.identity.schemas import LoginRequest, TokenResponse, UserCreate, UserOut
@@ -12,11 +13,15 @@ users_router = APIRouter(prefix="/users", tags=["users"])
 
 @auth_router.post("/login", response_model=TokenResponse)
 def login(body: LoginRequest, db: DbSession) -> TokenResponse:
+    settings = get_settings()
+    if settings.rate_limit_enabled:
+        # Per email: slows password guessing against one account. Per-IP limits belong at the
+        # edge - behind the Next.js BFF every login arrives from the BFF's address.
+        limiter("login", settings.login_attempts_per_minute).hit(body.email.lower())
     user = service.authenticate(db, body.email, body.password)
     if user is None:
         # Same message for unknown email and wrong password: no enumeration.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid email or password")
-    settings = get_settings()
     token = create_access_token(str(user.id), user.role.value, settings)
     return TokenResponse(
         access_token=token,

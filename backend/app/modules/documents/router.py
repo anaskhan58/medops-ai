@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from app.core.deps import DbSession, OpsUser
+from app.core.deps import DbSession, OpsUser, ai_rate_limit
 from app.llm import LLMProvider, get_llm
 from app.modules.documents import service
 from app.modules.documents.models import Document, DocumentStatus, DocumentType
@@ -97,7 +97,12 @@ def _out(db, doc: Document) -> IntakeDocumentOut:
     )
 
 
-@router.post("", response_model=IntakeDocumentOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=IntakeDocumentOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(ai_rate_limit)],
+)
 def upload(
     body: DocumentUploadRequest,
     db: DbSession,

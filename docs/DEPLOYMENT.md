@@ -1,61 +1,103 @@
 # Deployment
 
-## Current state (M2)
-Local only. Nothing has been deployed anywhere. Only the database runs in a container.
+## Current state (M7)
+**Local only.** Nothing has been deployed to any server or cloud. Two verified ways to run:
+(A) the full stack in Docker Compose, (B) services from source for development. No paid
+service is required for either.
 
-## Local environment
+## A. Full local stack (Docker Compose)
+```powershell
+copy .env.example .env      # then put a generated secret in MEDOPS_JWT_SECRET:
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+docker compose up -d --build
+docker compose ps           # api (healthy), web (healthy), worker (up), db (healthy)
+```
+| Service | What it runs | Host port |
+|---|---|---|
+| `db` | `pgvector/pgvector:pg17`, named volume `medops-pgdata` | 127.0.0.1:5433 |
+| `migrate` | one-shot: `alembic upgrade head`; if `MEDOPS_SEED_DEMO_DATA=true`: seed (only if empty) + knowledge ingest | - |
+| `api` | `uvicorn app.main:app --no-access-log`, `MEDOPS_ENVIRONMENT=production` | 127.0.0.1:8001 |
+| `worker` | `python -m app.worker` (same image as api) | - |
+| `web` | Next.js standalone `node server.js` | 127.0.0.1:3001 |
+
+Open http://localhost:3001 (demo accounts: `admin@example.com`, `staff@example.com`,
+`provider@example.com`, password from `MEDOPS_SEED_PASSWORD`). Start order is enforced:
+`db` healthy → `migrate` completed → `api`/`worker` → `web` after `api` is healthy.
+
+Model provider in the stack: `mock` by default (offline). `MEDOPS_LLM_PROVIDER=ollama` uses an
+Ollama running on the host via `host.docker.internal:11434`. `openai` uses any
+OpenAI-compatible endpoint (`MEDOPS_LLM_BASE_URL`, `MEDOPS_LLM_API_KEY`) - a hosted one may be
+paid and sends prompt text off the machine (docs/SECURITY.md). After changing provider, run
+`docker compose run --rm migrate` (re-ingests the knowledge base for the new embedding model).
+
+Images: `medops-backend:local` (API + worker, Python 3.12-slim, uv-locked deps, non-root),
+`medops-web:local` (Node 24 alpine, standalone output, non-root). Measured sizes on the dev
+machine: 620 MB and 328 MB.
+
+## B. From source (development)
 ```powershell
 docker compose up -d db                 # repo root; first start also creates medops_test
-docker compose ps                       # wait for "healthy"
 cd backend
-copy .env.example .env                  # optional; defaults point at the Compose DB
+$env:UV_PROJECT_ENVIRONMENT = "$HOME\.venvs\medops-ai"   # only needed under a very long path
 uv sync
 uv run alembic upgrade head
 uv run python -m app.seed --reset
-uv run python scripts/ingest_knowledge.py      # index the assistant's documents
+uv run python scripts/ingest_knowledge.py
 uv run uvicorn app.main:app --reload --port 8000
+uv run python -m app.worker             # second terminal: automation worker
+cd ../frontend ; npm install ; npm run dev   # http://localhost:3000 (use localhost, not 127.0.0.1)
 ```
-Using local models: start Ollama with `llama3.2` and `nomic-embed-text` pulled, set
-`MEDOPS_LLM_PROVIDER=ollama` for both the ingest script and the API (uvicorn also accepts
-`--env-file`). Changing provider requires re-running the ingest script.
-Check: `GET http://127.0.0.1:8000/health` → `"status":"ok"` and the current `schema_revision`.
+Smoke-test a model server: `uv run python scripts/check_llm.py` (one chat, one structured call,
+one embedding; prints timings).
 
-Frontend (second terminal):
-```powershell
-cd frontend
-npm install
-npm run dev                             # http://localhost:3000
-# production mode: npm run build ; npm run start
+## Health checks
+| Endpoint | Meaning | Used by |
+|---|---|---|
+| `GET /health/live` | process answers; never touches the DB | container liveness |
+| `GET /health/ready` | DB reachable **and** at the migration revision this code expects; 503 otherwise | compose `api` health check, load balancers |
+| `GET /health` | human-readable summary (kept for compatibility) | people |
+
+Verified: stopping the database → live 200, ready 503 `database unavailable`; starting it
+again → ready 200 without restarting the API.
+
+## Backup and recovery
+```bash
+scripts/backup.sh                 # -> backups/medops-<UTC>.dump (pg_dump custom format)
+scripts/restore-drill.sh          # restore the newest dump into a scratch DB, compare row counts, drop it
 ```
-`MEDOPS_API_URL` (server-only) points the console at the API (default `http://127.0.0.1:8000`).
-In production the console must be served over HTTPS (the session cookie is `Secure` there).
+Run from Git Bash (Windows) or any POSIX shell. The dump is moved with `docker compose cp`,
+never through a pipe: Windows PowerShell 5.1 re-encodes redirected output and corrupts binary
+dumps. `backups/` is git-ignored (dumps contain data).
 
-### Useful DB commands
-```powershell
-docker exec -it medops-db psql -U medops -d medops          # SQL shell
-uv run alembic current ; uv run alembic history             # where am I / what exists
-uv run alembic downgrade -1                                 # roll back one migration
-docker compose down                                         # stop (data kept in volume)
-docker compose down -v                                      # stop AND delete all DB data
+**Real recovery** (restore over the live database) - stop writers first:
+```bash
+docker compose stop api worker web
+docker compose cp backups/medops-<stamp>.dump db:/tmp/restore.dump
+docker compose exec -T db pg_restore -U medops -d medops --clean --if-exists --no-owner /tmp/restore.dump
+docker compose start api worker web      # readiness checks the schema revision
 ```
+Drill result (2026-11-27): 68,259-byte dump, restore 1 s, all 12 tables equal row counts,
+revision `e3a9c4b1f2d6` preserved. Recovery point = time of the last dump (no WAL archiving
+or point-in-time recovery in this setup).
 
-## Release procedure (target)
-1. Build images (M7: backend multi-stage Dockerfile, `uv sync --frozen --no-dev`, non-root).
-2. Run `alembic upgrade head` **once**, as its own step, with a migration DB role; then
-   `scripts/ingest_knowledge.py` (idempotent) if documents or the embedding model changed.
-3. Roll out app instances (they never change the schema).
-4. Verify `/health` revision matches the expected head.
+## Release procedure
+1. Build images (`docker compose build`).
+2. Run `migrate` **once**, as its own step (in production with a migration DB role); it is
+   idempotent. Then roll out `api` and `worker` (they never change the schema).
+3. `/health/ready` must report the expected revision before traffic is sent.
 
-Migrations must be backward compatible with the previous app version during rollout
-(expand → migrate data → contract), e.g. add a nullable column first, backfill, then enforce.
+Migrations must stay backward compatible with the previous app version during rollout
+(expand → migrate data → contract).
 
 ## Configuration
-Env vars with prefix `MEDOPS_` (`backend/.env.example`, `app/core/config.py`). Production must
-set `MEDOPS_ENVIRONMENT=production` and a strong `MEDOPS_JWT_SECRET` (startup fails otherwise)
-and real DB credentials (never the Compose dev values).
+Env vars with prefix `MEDOPS_` (`backend/.env.example`, `.env.example`, `app/core/config.py`).
+Production mode requires a JWT secret of 32+ characters (startup fails otherwise), disables
+`/docs`, and the console sets `Secure` cookies. Set `MEDOPS_HTTPS=true` (web) and
+`MEDOPS_HSTS_ENABLED=true` (api) only when served over HTTPS.
 
 ## CI
-`.github/workflows/ci.yml`: job 1 lint + SQLite tests; job 2 full suite against a
-`pgvector/pgvector:pg17` service container. Not yet run on GitHub.
+`.github/workflows/ci.yml`: lint + SQLite tests; full suite on a PostgreSQL service
+container; frontend lint/typecheck/test/build. **Never run on GitHub** (the repository has
+not been pushed). Docker images and Playwright E2E were verified locally only.
 
-Any external deployment (Render/Fly/Railway/etc.) requires explicit approval first.
+Any external deployment (Render/Fly/Railway/cloud) requires explicit approval first.

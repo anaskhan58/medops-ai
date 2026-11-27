@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.deps import CurrentUser, DbSession
+from app.core.deps import CurrentUser, DbSession, ai_rate_limit
 from app.llm import LLMProvider, get_llm
 from app.modules.assistant import service
 from app.modules.assistant.schemas import AskRequest, AskResponse
@@ -10,7 +10,7 @@ from app.modules.assistant.schemas import AskRequest, AskResponse
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 
-@router.post("/ask", response_model=AskResponse)
+@router.post("/ask", response_model=AskResponse, dependencies=[Depends(ai_rate_limit)])
 def ask(
     body: AskRequest,
     db: DbSession,

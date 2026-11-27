@@ -236,3 +236,41 @@ report those numbers only once measured.
 Every dependency is operational cost. Nothing yet needs shared cross-process state. Concrete
 triggers to add it: rate limiting across multiple instances, a token denylist, or a job queue
 if the DB-backed outbox becomes a bottleneck.
+
+## Outbox and worker (M6) - CTO counter-questions
+- **"Why not Kafka?"** Because the requirement is "never lose an automation trigger that
+  belongs to a committed change", which needs the outbox *anyway*. Kafka would be a second
+  system behind the outbox. At clinic scale the table is the queue; I'd add a broker when there
+  are many independent consumers or cross-service events.
+- **"Polling is wasteful."** Two seconds of idle polling on an indexed query is cheap; it is
+  measurable and replaceable by `LISTEN/NOTIFY` as a wake-up signal (keeping the table as the
+  source of truth).
+- **"So it's exactly-once?"** No. Delivery is at-least-once; the *effects* are effectively-once
+  because of idempotency keys + UNIQUE. For external effects (email, webhooks) the receiver
+  must dedupe.
+- **"What if a rule has a bug and fails forever?"** Five attempts with backoff, then `failed`
+  with the error visible to admins; fix and Retry. Other events are not blocked (one event per
+  transaction, ordered by creation but skipped if locked).
+- **"Two workers process the same event?"** `SKIP LOCKED` prevents it while a row is held;
+  tested with 4 workers × 40 events (attempts = 1 for all).
+
+## Document intelligence (M6)
+- **"Why not let the LLM do all the extraction?"** Labelled documents: rules got 35/35 fields
+  with 0 calls. The model costs ~13 s per prose document locally and widens the injection
+  surface. Rules first, model for gaps, code validates both.
+- **"Your confidence score is made up."** It isn't presented as a score: it's a checklist with
+  reasons, labelled as not a probability, and it never auto-approves. Calibration needs
+  labelled outcomes I don't have.
+- **"The injection detector can be bypassed."** Yes, it's a tripwire. The layers that don't
+  depend on it: grounding, schema + validation, human approval. The eval showed the attack
+  working before those fixes.
+- **"Why should I trust 55/59?"** Don't over-trust it: 13 synthetic documents, single author,
+  and I fixed bugs after seeing it. It is a regression check, not a benchmark.
+
+## Hardening (M7)
+- **"In-memory rate limiting doesn't work with replicas."** Correct and documented; one API
+  process today. Shared counters (Redis) are the trigger for introducing Redis.
+- **"Why disable Swagger in production?"** It's an unauthenticated map of the API; the schema
+  is still exported at build time for type generation.
+- **"Is this production-ready?"** No. It is a locally verified deployment: no TLS, single
+  instance, no alerting, no compliance review. The docs list exactly what's missing.

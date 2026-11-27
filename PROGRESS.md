@@ -356,4 +356,51 @@ Only verified facts. Every entry says what was run and what was observed.
 - No outbox retention/cleanup job; no alerting on `failed` events (visible in the admin panel).
 - Worker throughput not measured.
 
-## Next: Milestone 7 — hardening, Docker deployment, E2E tests, final docs.
+## 2026-11-27 — Day 7 — Milestone 7: hardening, local deployment, final docs ✅ (feature freeze)
+
+### Built
+- **OpenAI-compatible provider** (`app/llm/openai_compat.py`, httpx, no SDK) alongside mock and
+  Ollama; `MEDOPS_LLM_API_KEY` as `SecretStr`; remote model servers must use HTTPS; errors never
+  contain the key. `scripts/check_llm.py` smoke test; `eval_documents.py --provider openai`.
+- **Rate limiting** (`core/ratelimit.py`): login 10/min per email; 30/min per user shared by
+  `/assistant/ask`, `/agents/chat`, document upload; 429 + `Retry-After`.
+- **Security headers**: API middleware (nosniff, DENY, no-referrer, `default-src 'none'` CSP,
+  `no-store` on `/api/*`, optional HSTS); console CSP + headers in `next.config.ts`,
+  `X-Powered-By` off. Production: `/docs` and `/openapi.json` disabled; JWT secret ≥ 32 chars.
+- **Observability**: request-id middleware + JSON access log with route templates;
+  `/health/live` and `/health/ready` (DB + expected migration revision).
+- **Docker**: backend image (API + worker), web image (Next standalone), Compose services
+  db → migrate (one-shot) → api + worker → web, all ports on 127.0.0.1, non-root users.
+- **Backup/restore** scripts (`scripts/backup.sh`, `scripts/restore-drill.sh`).
+- **Playwright E2E** (`frontend/e2e/console.spec.ts`, 6 tests).
+- **Docs**: RELIABILITY.md, VERIFICATION_REPORT.md, ARCHITECTURE system overview + outbox +
+  documents diagrams, SECURITY/DEPLOYMENT/DATABASE/API/DESIGN_DECISIONS/TESTING updates;
+  learning/README.md (index of 18 interview topics), SYSTEM_DESIGN.md, EXERCISES.md, final
+  pitch / demo / resume bullets / limitations, M6–M7 questions and counter-questions.
+
+### Verification (observed) — full detail in docs/VERIFICATION_REPORT.md
+- Backend: SQLite `211 passed, 7 skipped`; PostgreSQL `218 passed`, coverage **93%**
+  (3,266 statements, 235 missed); ruff clean.
+- Frontend: Vitest `40 passed`; lint + typecheck clean; production build passed inside the
+  Docker image build with the final config.
+- Playwright E2E against the Compose stack: `6 passed` (16.0 s), run twice.
+- OpenAI-compatible provider against Ollama `/v1`: chat 7.80 s, structured 3.35 s, embedding
+  0.90 s (768-d); document eval 55/59, 0 wrong-but-valid (same as the native Ollama provider).
+- Docker: images 620 MB / 328 MB; stack healthy; DB outage → ready 503 / live 200 → automatic
+  recovery; worker SIGTERM → clean exit in ~1.8 s; backup/restore drill 12/12 tables equal.
+
+### Problems found and fixed (learning/MISTAKES.md M-029 … M-032)
+- uvicorn's own access log printed query strings (patient search terms) → `--no-access-log`.
+- FastAPI 0.165 includes routers lazily: route templates lacked the `/api/v1` prefix in logs.
+- Next 16 keeps visited routes mounted but hidden → E2E text locators matched hidden copies.
+- An empty `MEDOPS_JWT_SECRET` passed the production guard (it only rejected the dev default).
+
+### Not done / not verified
+- GitHub CI never run; nothing deployed externally (both need your approval).
+- No load testing, no metrics/alerting, single instance of everything.
+- Storage was constrained (~8.3 GB free): no further image builds or model downloads after
+  verification; the local `npm run build` was not repeated after the M7 config change.
+
+## Feature freeze
+After Milestone 7 no new features are added. Remaining work is preservation (moving the
+repository to a permanent folder) and, only with approval, publishing to GitHub.

@@ -114,7 +114,7 @@ def report(label: str, scores: dict[str, Score], n_cases: dict[str, int]) -> Non
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--provider", choices=["mock", "ollama"], default="mock")
+    parser.add_argument("--provider", choices=["mock", "ollama", "openai"], default="mock")
     args = parser.parse_args()
     n_cases: dict[str, int] = {"all": len(CASES)}
     for c in CASES:
@@ -122,11 +122,11 @@ def main() -> None:
 
     print(f"cases={len(CASES)} today={TODAY}\n")
     report("rules only (no model)", evaluate(MockLLMProvider()), n_cases)
-    if args.provider == "ollama":
+    if args.provider != "mock":
         from app.core.config import get_settings
         from app.llm import get_llm_provider
 
-        settings = get_settings().model_copy(update={"llm_provider": "ollama"})
+        settings = get_settings().model_copy(update={"llm_provider": args.provider})
         llm = get_llm_provider(settings)
         report(f"rules + LLM ({llm.chat_model_id})", evaluate(llm), n_cases)
 
