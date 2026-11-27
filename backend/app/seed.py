@@ -1,6 +1,7 @@
 """Generate a deterministic SYNTHETIC demo dataset.
 
-Usage:  uv run python -m app.seed [--reset]
+Usage:  uv run alembic upgrade head      # schema first
+        uv run python -m app.seed [--reset]
 
 All names are invented combinations; no real patient data is used.
 Demo login password comes from MEDOPS_SEED_PASSWORD (see .env.example).
@@ -9,9 +10,11 @@ Demo login password comes from MEDOPS_SEED_PASSWORD (see .env.example).
 import argparse
 import os
 import random
+import sys
 from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 import app.models  # noqa: F401
@@ -160,19 +163,29 @@ def seed(db: Session, rng: random.Random) -> dict[str, int]:
     }
 
 
+def _delete_all_rows(db: Session) -> None:
+    """Empty every table (children first). The schema itself belongs to Alembic."""
+    for table in reversed(Base.metadata.sorted_tables):
+        db.execute(table.delete())
+    db.commit()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Seed synthetic MedOps data")
-    parser.add_argument("--reset", action="store_true", help="drop and recreate all tables first")
+    parser.add_argument("--reset", action="store_true", help="delete all existing rows first")
     args = parser.parse_args()
-    if args.reset:
-        Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
     with SessionLocal() as db:
-        if db.scalar(select(func.count(User.id))):
+        try:
+            has_users = db.scalar(select(func.count(User.id)))
+        except DBAPIError:
+            sys.exit("Schema not found. Run `uv run alembic upgrade head` first.")
+        if has_users and not args.reset:
             print("Database already has users; run with --reset to reseed.")
             return
+        if args.reset:
+            _delete_all_rows(db)
         counts = seed(db, random.Random(42))
-    print(f"Seeded synthetic data: {counts}")
+    print(f"Seeded synthetic data into {engine.dialect.name}: {counts}")
 
 
 if __name__ == "__main__":

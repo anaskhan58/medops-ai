@@ -28,17 +28,30 @@ SDE / AI-engineering interviews.
 - Datetimes are timezone-aware UTC everywhere (`UTCDateTime` column type rejects naive values).
 - No PHI values in audit logs or application logs — field names / ids only.
 
-## Commands (run in `backend/`)
+## Database rules
+- Schema changes = new Alembic migration (`uv run alembic revision --autogenerate -m "..."`),
+  then review it by hand. The app never calls `create_all`.
+- `tests/test_migrations.py` fails if models and migrations drift.
+- Use `127.0.0.1`, never `localhost`, in DB URLs (IPv6 stall on Windows — MISTAKES.md M-006).
+- PostgreSQL-only DDL goes behind `if op.get_bind().dialect.name == "postgresql"`.
+
+## Commands
 This checkout lives under a very long Windows path, so the virtualenv is kept outside the repo:
 ```powershell
+docker compose up -d db                                  # repo root
+cd backend
 $env:UV_PROJECT_ENVIRONMENT = "$HOME\.venvs\medops-ai"   # not needed once the repo is at a short path
 uv sync
-uv run pytest
-uv run ruff check . ; uv run ruff format .
+uv run alembic upgrade head
 uv run python -m app.seed --reset
 uv run uvicorn app.main:app --reload
+uv run pytest                                            # SQLite
+$env:MEDOPS_TEST_DATABASE_URL = "postgresql+psycopg://medops:medops@127.0.0.1:5433/medops_test"
+uv run pytest --cov=app                                  # PostgreSQL (full suite)
+uv run ruff check . ; uv run ruff format .
 ```
+PowerShell 5.1: never write config files with `Set-Content -Encoding utf8` (adds a BOM).
 
 ## Definition of done for a milestone
-Tests pass locally (output pasted in PROGRESS.md), ruff clean, docs + learning files updated,
-one meaningful commit.
+Tests pass locally on SQLite **and** PostgreSQL (output pasted in PROGRESS.md), ruff clean,
+docs + learning files updated, one meaningful commit.

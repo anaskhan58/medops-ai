@@ -1,26 +1,46 @@
 # Deployment
 
-## Current state (M1)
-Local only. No container images, no hosted deployment. Nothing has been deployed.
+## Current state (M2)
+Local only. Nothing has been deployed anywhere. Only the database runs in a container.
 
-## Local run
+## Local environment
 ```powershell
+docker compose up -d db                 # repo root; first start also creates medops_test
+docker compose ps                       # wait for "healthy"
 cd backend
-copy .env.example .env      # optional; defaults work for dev
+copy .env.example .env                  # optional; defaults point at the Compose DB
 uv sync
+uv run alembic upgrade head
 uv run python -m app.seed --reset
 uv run uvicorn app.main:app --reload --port 8000
 ```
+Check: `GET http://127.0.0.1:8000/health` → `"status":"ok"` and the current `schema_revision`.
+
+### Useful DB commands
+```powershell
+docker exec -it medops-db psql -U medops -d medops          # SQL shell
+uv run alembic current ; uv run alembic history             # where am I / what exists
+uv run alembic downgrade -1                                 # roll back one migration
+docker compose down                                         # stop (data kept in volume)
+docker compose down -v                                      # stop AND delete all DB data
+```
+
+## Release procedure (target)
+1. Build images (M7: backend multi-stage Dockerfile, `uv sync --frozen --no-dev`, non-root).
+2. Run `alembic upgrade head` **once**, as its own step, with a migration DB role.
+3. Roll out app instances (they never change the schema).
+4. Verify `/health` revision matches the expected head.
+
+Migrations must be backward compatible with the previous app version during rollout
+(expand → migrate data → contract), e.g. add a nullable column first, backfill, then enforce.
 
 ## Configuration
-All settings are env vars with prefix `MEDOPS_` (see `backend/.env.example`,
-`app/core/config.py`). Production **must** set `MEDOPS_ENVIRONMENT=production` and a strong
-`MEDOPS_JWT_SECRET`, otherwise startup fails by design.
+Env vars with prefix `MEDOPS_` (`backend/.env.example`, `app/core/config.py`). Production must
+set `MEDOPS_ENVIRONMENT=production` and a strong `MEDOPS_JWT_SECRET` (startup fails otherwise)
+and real DB credentials (never the Compose dev values).
 
-## Planned (M2 / M7)
-- `docker-compose.yml`: `db` (pgvector/pgvector:pg16), `backend`, `frontend`, optional `ollama`.
-- Backend Dockerfile: multi-stage, `uv sync --frozen --no-dev`, non-root user, `uvicorn` with
-  `--proxy-headers`.
-- Alembic `upgrade head` as a release step (not on app startup).
-- CI: lint + tests on every push (workflow file exists; first GitHub run pending a push).
-- Any external deployment (Render/Fly/Vercel/etc.) requires explicit approval first.
+## CI
+`.github/workflows/ci.yml`: job 1 lint + SQLite tests; job 2 full suite against a
+`pgvector/pgvector:pg17` service container. Not yet run on GitHub.
+
+Any external deployment (Render/Fly/Railway/etc.) requires explicit approval first.

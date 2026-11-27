@@ -22,3 +22,7 @@ out/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Coverage
+.coverage
+htmlcov/

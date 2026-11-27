@@ -4,6 +4,7 @@ import uuid
 from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import Select, and_, func, or_, select, true
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
@@ -69,6 +70,15 @@ def _validate_slot(start: datetime, end: datetime) -> None:
         )
 
 
+_OVERLAP_CONSTRAINT_PREFIX = "ex_appointments_"
+
+
+def _violated_constraint(exc: IntegrityError) -> str:
+    """Name of the violated constraint, from the driver's diagnostics (psycopg)."""
+    diag = getattr(exc.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) or ""
+
+
 def _overlapping(start: datetime, end: datetime) -> Select:
     """Two intervals [a,b) and [c,d) overlap iff a < d and c < b."""
     return select(Appointment).where(
@@ -83,10 +93,13 @@ def book_appointment(db: Session, data: AppointmentCreate, actor: User) -> Appoi
     end = start + timedelta(minutes=data.duration_minutes)
     _validate_slot(start, end)
 
-    # Lock the provider row (SELECT ... FOR UPDATE on PostgreSQL) so two
-    # concurrent bookings for the same provider are serialised and cannot
-    # both pass the overlap check. SQLite ignores FOR UPDATE but serialises
-    # writers itself.
+    # Two layers of protection against double-booking:
+    # 1. Lock the provider row (SELECT ... FOR UPDATE on PostgreSQL) so concurrent
+    #    bookings for the same provider are serialised, then check for overlaps
+    #    -> friendly 409 message in the common case.
+    # 2. PostgreSQL exclusion constraints (migration b7e2c91d4a10) reject any
+    #    overlap the check missed, e.g. the same patient booked with two different
+    #    providers at the same instant (different provider rows = different locks).
     provider = db.scalar(select(Provider).where(Provider.id == data.provider_id).with_for_update())
     if provider is None or not provider.is_active:
         raise NotFoundError("provider not found or inactive")
@@ -117,7 +130,15 @@ def book_appointment(db: Session, data: AppointmentCreate, actor: User) -> Appoi
         created_by_id=actor.id,
     )
     db.add(appt)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        constraint = _violated_constraint(exc)
+        if not constraint.startswith(_OVERLAP_CONSTRAINT_PREFIX):
+            raise
+        db.rollback()
+        who = "patient" if "patient" in constraint else "provider"
+        raise ConflictError(f"{who} already has an appointment in this time range") from exc
     event_bus.publish(
         db,
         DomainEvent(

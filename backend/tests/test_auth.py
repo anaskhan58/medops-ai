@@ -1,16 +1,23 @@
 from datetime import timedelta
 
 import jwt
+from alembic.script import ScriptDirectory
 
 from app.core.config import get_settings
+from app.core.database import engine
 from app.core.types import utcnow
-from tests.conftest import PASSWORD
+from tests.conftest import PASSWORD, alembic_config
 
 
 def test_health(client):
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
     resp = client.get("/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "database": "sqlite"}
+    assert resp.json() == {
+        "status": "ok",
+        "database": engine.dialect.name,
+        "schema_revision": head,
+    }
 
 
 def test_login_success_returns_token_and_user(client, admin_headers):

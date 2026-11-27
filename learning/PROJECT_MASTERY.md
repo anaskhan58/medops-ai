@@ -3,16 +3,18 @@
 Living document. Pitches and resume bullets describe **only verified, implemented features**
 and are updated at each milestone.
 
-## Two-minute recruiter explanation (current: after M1)
+## Two-minute recruiter explanation (current: after M2)
 "MedOps AI is a healthcare *operations* platform I'm building — think of the admin side of a
 clinic: registering patients, scheduling appointments, answering policy questions, processing
 paperwork. It uses synthetic data only and deliberately does no diagnosis.
 
-So far I've built the backend foundation in Python and FastAPI: secure login with role-based
+So far I've built the backend in Python and FastAPI on PostgreSQL: secure login with role-based
 permissions for admins, front-desk staff and clinicians; patient records with search; and a
-scheduling engine that prevents double-booking for both doctors and patients, enforces clinic
-hours, and computes free slots efficiently. Every change is recorded in an audit trail through
-an internal event system. It has 36 automated tests.
+scheduling engine that prevents double-booking for both doctors and patients. I didn't just
+check for conflicts in code — I proved with a concurrency test that code alone lets the same
+patient be booked five times at once, then fixed it with database-level constraints so it's
+impossible. There's a dashboard API with no-show rates and clinician utilization, an audit
+trail for every change, database migrations, and 48 automated tests at 92% coverage.
 
 Next I'm adding PostgreSQL, a Next.js admin dashboard, and the AI layer: a retrieval-augmented
 assistant for administrative questions and a multi-agent system that can book appointments
@@ -23,7 +25,11 @@ through the same validated business logic, with human confirmation."
 2. **Architecture** (60 s): modular monolith; router → service → model; core cross-cutting
    layer; why not microservices.
 3. **Scheduling deep dive** (90 s): half-open intervals, overlap query on composite indexes,
-   provider row lock for the race condition, FSM for status, O(S+A) availability sweep.
+   provider row lock, then the patient-side race the lock can't cover → PostgreSQL exclusion
+   constraints (`btree_gist`, `tsrange '[)'`, partial on scheduled), measured with a negative
+   control (5/5 double-bookings without, 1 with). FSM for status, O(S+A) availability sweep.
+3b. **Data platform** (45 s): Docker Compose Postgres 17 + pgvector, Alembic migrations as a
+   release step, drift test, suite on SQLite + Postgres, CI with a Postgres service container.
 4. **Security** (45 s): bcrypt, pinned-algorithm JWT, enumeration-resistant login, RBAC via
    dependency factory, audit without PHI.
 5. **Engineering quality** (45 s): UTC column type, domain exceptions, event bus, 36 tests incl.
@@ -35,30 +41,38 @@ Draw in this order (≈ 3 min):
 1. Box `Client` → arrow `HTTPS + JWT` → big box `FastAPI app`.
 2. Inside: horizontal band `core` (config, security, deps, events, db); four columns
    `identity | patients | scheduling | audit`, each with three stacked layers router/service/model.
-3. Arrow from services down to cylinder `PostgreSQL` (SQLite in tests).
+3. Arrow from services down to cylinder `PostgreSQL 17 + pgvector (Docker)`; beside it a small
+   box `Alembic` with an arrow into the DB labelled "release step".
 4. From `scheduling.service` a dashed arrow `appointment.booked` → `EventBus` → `audit handler`
    → back into the same DB transaction (circle it: "atomic").
-5. Side box `LLMProvider` with `mock | ollama` (future agents plug in here).
-6. Mark the race condition: two arrows into `book_appointment`, a lock icon on `providers` row.
+5. Side box `LLMProvider` with `mock | ollama` (future agents plug in here); `analytics` column
+   labelled "query templates — the only data the analytics agent may touch".
+6. Race condition: two arrows into `book_appointment`; lock icon on the `providers` row; inside
+   the DB cylinder write `EXCLUDE (provider =, time &&)` and `EXCLUDE (patient =, time &&)`.
+   Say: "lock = provider race, constraint = patient race; measured both."
 
-## Resume bullets (verified as of M1 — 2026-11-27)
-- Built a FastAPI modular-monolith backend for a healthcare-operations platform (synthetic data)
-  with JWT authentication and role-based access control across admin, staff and clinician roles.
-- Implemented an appointment scheduling engine with provider- and patient-level double-booking
-  prevention (half-open interval overlap queries on composite indexes, row-level locking),
-  clinic-hour rules, a status state machine, and an O(S+A) sweep-line availability algorithm.
-- Designed an in-process domain event bus that writes an atomic, PHI-free audit trail for
-  every state change.
-- Wrote 36 pytest API/unit tests including security cases (token tampering, expiry,
-  `alg=none` forgery, user-enumeration resistance), all passing.
+## Resume bullets (verified as of M2 — 2026-11-27)
+- Built a FastAPI + PostgreSQL modular-monolith backend for a healthcare-operations platform
+  (synthetic data) with JWT authentication and role-based access control across admin, staff
+  and clinician roles.
+- Eliminated appointment double-booking under concurrency with PostgreSQL exclusion
+  constraints (GiST, half-open `tsrange`) layered on row-level locking; a multi-threaded test
+  showed 5 of 5 concurrent same-patient bookings succeeding without the constraint and exactly
+  1 with it.
+- Implemented a scheduling engine with clinic-hour rules, a status state machine, and an
+  O(S+A) sweep-line availability algorithm; plus a dashboard API for no-show rate,
+  cancellation rate and clinician utilization.
+- Set up Docker Compose (PostgreSQL 17 + pgvector), Alembic migrations with a model-drift test,
+  and a 48-test pytest suite (92% coverage) covering security attacks (token tampering,
+  `alg=none`, user enumeration), migrations and race conditions.
 
-*(Do not add AI/RAG/agent bullets until those milestones are implemented and tested.)*
+*(Do not add AI/RAG/agent bullets until those milestones are implemented and tested. Do not
+claim "CI pipeline" as working until it has run green on GitHub.)*
 
 ## Known limitations (current)
-SQLite only so far; concurrency guarantee untested on Postgres; patient-side race across
-providers; clinic hours in UTC only; no login rate limiting; no refresh tokens/revocation;
-offset pagination; `ilike` search not indexed; `create_all` instead of migrations; no frontend;
-no AI features yet.
+CI never run on GitHub yet; Ollama provider not tested against a live model; clinic hours in
+UTC only; no login rate limiting; no refresh tokens/revocation; offset pagination; `ilike`
+search not indexed; app uses the DB superuser in dev; no frontend; no AI features yet.
 
 ## Future improvements (beyond the 7-day MVP)
 FHIR integration, per-clinic timezones, recurring availability templates, waitlist +

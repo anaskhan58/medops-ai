@@ -10,7 +10,14 @@ Roles: **A** = admin, **S** = staff, **P** = provider.
 ## Ops
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/health` | none | `{"status":"ok","database":"sqlite"}` after `SELECT 1` |
+| GET | `/health` | none | `{"status":"ok","database":"postgresql","schema_revision":"b7e2c91d4a10"}`. `status` becomes `degraded: run alembic upgrade head` if migrations were never applied |
+
+## Dashboard / analytics
+| Method | Path | Roles | Description |
+|---|---|---|---|
+| GET | `/dashboard/summary` | A S P | Aggregates only (no patient identifiers). Fields: `generated_at`, `total_patients`, `active_providers`, `today` (status counts for the current UTC day), `upcoming_7d` (scheduled per day, today + 6), `last_30d` (`counts`, `no_show_rate` = no_show / (completed + no_show), `cancellation_rate` = cancelled / all; `null` when the denominator is 0), `provider_utilization_7d` (booked scheduled+completed minutes / clinic-hour capacity per active provider) |
+
+All windows are UTC and half-open `[start, end)`.
 
 ## Auth & users
 | Method | Path | Roles | Body / params | Returns |
@@ -35,7 +42,7 @@ Roles: **A** = admin, **S** = staff, **P** = provider.
 | POST | `/providers` | A | `{full_name, specialty, department}` |
 | GET | `/providers/{id}/availability?date=YYYY-MM-DD&slot_minutes=30` | A S P | free slots inside clinic hours (09:00–17:00 UTC, Mon–Fri), future only |
 | GET | `/appointments?provider_id=&patient_id=&status=&start_from=&start_to=&limit=&offset=` | A S P | ordered by `start_at`; datetimes must include timezone |
-| POST | `/appointments` | A S | `{patient_id, provider_id, start_at (tz-aware), duration_minutes 10-120, visit_type, notes?}` → 201; 409 provider/patient overlap; 422 past / weekend / outside hours / naive datetime |
+| POST | `/appointments` | A S | `{patient_id, provider_id, start_at (tz-aware), duration_minutes 10-120, visit_type, notes?}` → 201; 409 provider/patient overlap (from the service check *or* a PostgreSQL exclusion-constraint violation — same message); 422 past / weekend / outside hours / naive datetime |
 | GET | `/appointments/{id}` | A S P | |
 | PATCH | `/appointments/{id}/status` | A S | `{status}`; allowed only `scheduled → completed | cancelled | no_show` else 422 |
 

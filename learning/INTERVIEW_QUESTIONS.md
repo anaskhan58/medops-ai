@@ -40,6 +40,29 @@ Answer from the code, then compare with the hint. Files referenced are under `ba
 7. How would you support clinics in multiple timezones with DST?
 8. How would you test the concurrency guarantee automatically?
 
+## Milestone 2 additions
+**Beginner**
+1. What does `docker compose up -d db` do, step by step? What is the volume for?
+2. What is a database migration and why not just edit tables by hand?
+3. What does `/health` return and why include the schema revision?
+
+**Intermediate**
+4. Walk through `tests/conftest.py`: how is the test schema built, how is each test isolated,
+   and what stops it from wiping the dev database?
+5. Explain the no-show rate formula. Why exclude cancelled appointments from the denominator?
+6. Why are daily counts bucketed in Python instead of SQL? When would you change that?
+7. Why does the migration have `if dialect != "postgresql": return`?
+
+**Advanced**
+8. Explain exactly why the provider row lock prevents provider double-booking but not patient
+   double-booking. What did the negative control show?
+9. What happens inside Postgres when two transactions insert conflicting rows under an exclusion
+   constraint? (second waits for the first; errors if the first commits, proceeds if it rolls back)
+10. How would you add a new NOT NULL column to `appointments` with zero downtime?
+11. Your migration that adds the exclusion constraint fails in production. Why might it, and
+    what do you do? (existing overlapping rows → find with a self-join, resolve, re-run)
+12. How would you make the dashboard fast with 50M appointments?
+
 ## CTO-level
 1. Why a modular monolith? What signals would make you split out a service, and which first?
 2. This handles synthetic data. What would it take to process real PHI (HIPAA/GDPR/DPDP)?

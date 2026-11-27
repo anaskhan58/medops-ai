@@ -77,9 +77,50 @@ Repository-ish service layer, Observer (event bus), State machine.
 pytest fixtures (scope, autouse, `yield` teardown), parametrize, test pyramid, test isolation,
 why in-memory DB tests can lie (SQLite ≠ Postgres).
 
+## Milestone 2
+
+### 12. Docker & Compose ⭐
+- **Image** = read-only template (layers); **container** = running instance of an image.
+- **Volume** = data that outlives the container (`medops-pgdata`); `down -v` deletes it.
+- **Port publishing** `127.0.0.1:5433:5432` = host-ip:host-port:container-port.
+- **Healthcheck** (`pg_isready`) → "started" ≠ "ready to accept connections".
+- `/docker-entrypoint-initdb.d` scripts run **only on first start of an empty volume**.
+- **In code:** `docker-compose.yml`, `docker/postgres/init/`. **Self-check:** you edited the
+  init SQL but nothing changed — why?
+
+### 13. Database migrations ⭐
+- A migration = versioned, ordered, reversible schema change (`upgrade`/`downgrade`), tracked
+  in `alembic_version`. Autogenerate diffs models vs DB — always **review** the output.
+- Expand/contract for zero-downtime: add nullable → backfill → enforce → remove old.
+- Why not `create_all`: can't alter, no history, races across instances.
+- **In code:** `backend/migrations/`, `tests/test_migrations.py`.
+  **Self-check:** how do you add a NOT NULL column to a table with 1M rows safely?
+
+### 14. Concurrency control in PostgreSQL ⭐
+- Default isolation **READ COMMITTED**: each statement sees data committed before *it*
+  started → check-then-insert races (both see "free").
+- Fixes: **pessimistic** (`SELECT ... FOR UPDATE` row lock), **constraint** (unique /
+  exclusion — the DB arbitrates), **SERIALIZABLE** + retry, **optimistic** (version column).
+- **Exclusion constraint** = generalised UNIQUE: "no two rows where *these operators* all
+  return true". Needs a GiST index; `btree_gist` adds `=` support for scalars like uuid.
+- Range types: `tsrange(a, b, '[)')`; `&&` = overlaps.
+- A conflicting insert **waits** for the other uncommitted transaction, then errors if it commits.
+- **Self-check:** why couldn't the provider row lock stop the same patient being booked with two
+  providers at once? (Answer measured in PROGRESS.md.)
+
+### 15. Connection handling
+- Pooling (`pool_size`, `max_overflow`), `pool_pre_ping` (detect dead connections),
+  **connect timeouts** (fail fast). IPv4 vs IPv6 resolution of `localhost`.
+
+### 16. Aggregation SQL
+- `GROUP BY` + `COUNT`, filtered windows `[start, end)`, division-by-zero handling (return
+  `null`, not 0 or a crash), Python vs SQL bucketing trade-off.
+
+### 17. Testing concurrency
+- `threading.Barrier` to line threads up; one session/connection per thread; assert on the
+  *distribution* of outcomes; **negative control** to prove the test can fail.
+
 ## Coming next (study ahead)
-- **M2:** Docker (images vs containers, layers, volumes, networks), Compose, Alembic
-  migrations, connection pooling, Postgres exclusion constraints + `btree_gist`.
 - **M3:** React (state, effects, props), Next.js App Router (server vs client components),
   TypeScript basics, fetching + auth token storage (cookie vs localStorage trade-offs).
 - **M4:** embeddings, cosine similarity, chunking strategies, ANN indexes (HNSW vs IVFFlat),

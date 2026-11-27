@@ -12,7 +12,7 @@ claims). Target: 20 min talk + 10 min Q&A.
 | 5 | 3 | Scheduling deep dive | Overlap condition, indexes, race condition + row lock, FSM, availability sweep O(S+A) | ✅ |
 | 6 | 2 | Security | bcrypt, JWT pitfalls blocked, RBAC dependency factory, audit w/o PHI, gaps list | ✅ |
 | 7 | 1 | Event-driven core | Sync bus → audit; path to outbox | ✅ |
-| 8 | 2 | Data & infra | Postgres + pgvector, migrations, Docker | ⏳ M2 |
+| 8 | 2 | Data & infra | Compose Postgres 17 + pgvector; Alembic as release step; drift test; exclusion constraints; negative-control table (5/5 vs 1/1); dashboard query templates | ✅ |
 | 9 | 2 | Dashboard demo | Live: login → KPIs → book appointment → conflict | ⏳ M3 |
 | 10 | 2 | RAG assistant | Pipeline, chunking, retrieval eval results, refusal guardrail | ⏳ M4 |
 | 11 | 2 | Multi-agent | LangGraph supervisor, tools via same services, human confirmation | ⏳ M5 |
@@ -31,7 +31,17 @@ doctors never wait on each other. I'm also adding a Postgres exclusion constrain
 database itself refuses overlaps. For showing free slots, a sweep over sorted slots and
 bookings gives linear time instead of comparing every slot with every booking."
 
+## Speaker notes — slide 8
+"My first version only had the application check plus a row lock on the doctor. I wrote a test
+that fires five bookings at the same instant, and it passed — but a passing test proves nothing
+unless it can fail. So I removed the database constraint and re-ran it: the same patient got
+booked with five doctors at once, every single time, fifteen out of fifteen. The doctor lock
+can't help there because each request locks a different doctor. The fix is a PostgreSQL
+exclusion constraint: the database itself refuses two scheduled rows for the same patient whose
+time ranges overlap. With it, exactly one booking wins every time."
+
 ## Demo checklist
-Seed (`python -m app.seed --reset`), start API, open `/docs`, login as staff, show
+`docker compose up -d db`, `alembic upgrade head`, seed (`python -m app.seed --reset`), start
+API, open `/docs`, `/health` (shows revision), login as staff, dashboard summary, show
 availability, book, re-book same slot → 409, login as provider → 403 on booking, admin →
-audit log.
+audit log. Optional: run `pytest tests/test_concurrency.py` live against Postgres.

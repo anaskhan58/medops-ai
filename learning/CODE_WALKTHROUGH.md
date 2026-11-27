@@ -102,3 +102,52 @@ a ±1 sign, then L2-normalised — same words ⇒ same vector, *no* synonym unde
 `LLMProviderError`) · `llm/factory.get_llm_provider` (`match` on settings).
 **Why:** tests must be deterministic and free; vendors change; local models keep synthetic
 "PHI" on-machine.
+
+---
+## Feature 6 — PostgreSQL, migrations and the DB-level overlap guard (M2) ⭐
+**What:** Postgres 17 + pgvector in Docker; Alembic owns the schema; exclusion constraints make
+double-booking impossible at the database level.
+**Business problem:** a double-booked clinician or patient is a real operational failure; app
+checks alone fail under concurrent requests (we measured it).
+
+**Data flow (booking, now):** service check under provider lock → `INSERT` → Postgres evaluates
+`ex_appointments_provider_no_overlap` and `ex_appointments_patient_no_overlap` using their GiST
+indexes → on violation psycopg raises `ExclusionViolation` → SQLAlchemy wraps as
+`IntegrityError` → `book_appointment` reads `exc.orig.diag.constraint_name`, rolls back, raises
+`ConflictError` → 409. Any *other* integrity error is re-raised (not disguised as a conflict).
+
+**Key code**
+- `migrations/versions/..._db_level_overlap_guard.py` — extensions + constraints, dialect-guarded.
+- `migrations/env.py` — URL from settings, `render_item` for `UTCDateTime`, shared-connection
+  mode for tests, `render_as_batch` for SQLite, connect timeout.
+- `scheduling/service.py` — `_violated_constraint`, the `try/except IntegrityError` around `flush`.
+- `tests/conftest.py` — migrations build the test schema; `_test` name guard; truncate per test.
+- `tests/test_concurrency.py` — `_race()` with `threading.Barrier`.
+
+**Alternatives:** SERIALIZABLE isolation + retry loop (no schema change but retries everywhere);
+advisory locks keyed by patient id (works, but every code path must remember to take them);
+slot table with unique (provider, slot) (simple, but fixed durations).
+**Complexity:** GiST overlap check ≈ O(log n) per insert per constraint.
+**Failure scenarios:** adding the constraint to a table that already has overlaps fails the
+migration (intended — fix data first); long transactions holding conflicting uncommitted rows
+make other bookings wait.
+**Debugging:** `\d appointments` in psql shows constraints; `SELECT conname FROM pg_constraint
+WHERE contype='x'`; check `alembic current`; `/health` shows the revision.
+**Scalability:** per-provider/patient contention only; GiST indexes grow with appointments —
+archive/partition old years if needed.
+
+---
+## Feature 7 — Dashboard summary / analytics query templates (M2)
+**What:** `GET /api/v1/dashboard/summary` → today's status counts, scheduled per day for 7 days,
+30-day no-show and cancellation rates, 7-day utilization per provider.
+**Business problem:** managers need capacity and leakage (no-shows) at a glance.
+**Key code:** `analytics/service.py` — `status_counts` (GROUP BY), `daily_scheduled` (Python
+`Counter` by date), `outcome_rates` (null-safe ratios), `provider_utilization` (capacity =
+weekdays × clinic hours × 60), `dashboard_summary` (composition).
+**Definitions matter in interviews:** no-show rate excludes cancelled and future visits
+(denominator = completed + no_show); utilization counts scheduled + completed minutes.
+**Complexity:** each query is one indexed range scan; Python bucketing O(rows in 7 days).
+**Alternatives:** SQL `date_trunc` grouping, materialized views refreshed by a job, an OLAP
+store at scale.
+**Security:** aggregates only → all roles may read; this is also the *only* data surface the
+M5 analytics agent will get.

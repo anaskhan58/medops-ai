@@ -20,11 +20,14 @@ backend/app
 │   ├── identity/         users, login, roles
 │   ├── patients/         synthetic patient admin records
 │   ├── scheduling/       providers, appointments, availability
+│   ├── analytics/        read-only metric "query templates" + /dashboard/summary
 │   └── audit/            audit log (event subscriber) + admin read API
 ├── llm/                  LLMProvider strategy: mock | ollama
 ├── models.py             imports all models (metadata registry)
-├── seed.py               synthetic dataset generator
+├── seed.py               synthetic dataset generator (needs a migrated schema)
 └── main.py               app factory: routers, CORS, error handler, /health
+backend/migrations/       Alembic: env.py + versions/ (schema is owned here, not by the app)
+docker-compose.yml        PostgreSQL 17 + pgvector on 127.0.0.1:5433
 ```
 Each module follows **router → service → model**:
 
@@ -56,6 +59,7 @@ sequenceDiagram
         S-->>R: ConflictError → 409
     else free
         S->>DB: INSERT appointment (flush)
+        Note over S,DB: exclusion constraints re-check;<br/>violation → rollback → same 409
         S->>B: publish appointment.booked
         B->>A: write_audit_log (same transaction)
         S->>DB: COMMIT (appointment + audit row atomically)
@@ -86,6 +90,23 @@ flowchart LR
 `*` write tools require human confirmation. Agents call the **same services** as the REST API,
 so business rules (conflicts, RBAC) are enforced once.
 
-## 5. Deployment shape (target)
-Docker Compose locally: `postgres(pgvector)`, `backend`, `frontend`, optional `ollama`.
-No Redis until a feature needs cross-process state.
+## 5. Infrastructure
+```mermaid
+flowchart LR
+    subgraph Host[Developer machine]
+        API[uvicorn app.main:app] -- psycopg 3, 127.0.0.1:5433 --> PG
+        ALE[alembic upgrade head] --> PG
+        subgraph Docker
+            PG[(pgvector/pgvector:pg17<br/>medops + medops_test)]
+        end
+        OLL[Ollama :11434] -.optional.- API
+    end
+```
+Implemented (M2): `db` service. Target (M7): add `backend` and `frontend` images to the same
+Compose file. No Redis until a feature needs cross-process state.
+
+## 6. Analytics as query templates
+`modules/analytics/service.py` exposes fixed, parameterised functions (`status_counts`,
+`daily_scheduled`, `outcome_rates`, `provider_utilization`). The dashboard calls them; the M5
+analytics agent will only be able to call these (chosen by the LLM, arguments validated),
+never write SQL. This is the main defence against prompt-injected data exfiltration.

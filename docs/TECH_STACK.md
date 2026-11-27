@@ -8,7 +8,10 @@
 | Validation | Pydantic 2.14 | same models validate requests and document API | marshmallow |
 | ORM | SQLAlchemy 2.1 (sync) | mature, explicit SQL control, DB-portable | SQLModel (thin wrapper, less control), raw SQL |
 | DB (dev/test) | SQLite (in-memory for tests) | zero setup, fast isolated tests | Postgres-only (needs Docker on Day 1) |
-| DB (target) | PostgreSQL + pgvector (M2) | ACID, row locks, exclusion constraints, vectors in same DB | separate vector DB (Pinecone/Qdrant: another system to run) |
+| DB (main) | PostgreSQL 17.12 + pgvector 0.8.7 (`pgvector/pgvector:pg17` image) | ACID, row locks, exclusion constraints, vectors in same DB | separate vector DB (Pinecone/Qdrant: another system to run) |
+| DB driver | psycopg 3.3 (binary) | maintained successor of psycopg2, sync + async, good error diagnostics (`diag.constraint_name`) | psycopg2 (legacy), asyncpg (async-only; we use sync SQLAlchemy) |
+| Migrations | Alembic 1.20 | official SQLAlchemy migration tool, autogenerate + hand edits | `create_all` (can't alter), raw SQL files (no model diffing) |
+| Coverage | pytest-cov 7.1 | measured, not guessed | — |
 | Auth | PyJWT 2.15 + bcrypt 5 | stateless tokens, slow salted hashes | sessions + Redis (needs shared store), passlib (unmaintained) |
 | Settings | pydantic-settings | typed env config, validation at startup | os.environ by hand |
 | LLM | `LLMProvider` interface: mock, Ollama (`llama3.2`, `nomic-embed-text`) | free local models, deterministic tests | hard-coding one vendor SDK |
@@ -17,5 +20,5 @@
 | Tests | pytest 9, FastAPI TestClient | fixtures, parametrize | unittest |
 | Lint/format | ruff | one fast tool for lint + format | flake8 + black + isort |
 | CI | GitHub Actions | free for public repos, near the code | — |
-| Containers | Docker Compose (M2) | reproducible multi-service local env | Kubernetes (overkill for MVP) |
+| Containers | Docker Compose (DB service since M2) | reproducible multi-service local env | Kubernetes (overkill for MVP) |
 | Cache/queue | **Redis: not used yet** | only adopt when there is a cross-process need | — |

@@ -37,3 +37,48 @@ Real problems hit while building, with root cause and fix. Great STAR-format int
 ## M-004 Bash heredoc failed in the Windows shell (Day 1)
 - A multi-file `cat <<'EOF'` script failed with "unexpected EOF". Switched to writing files
   individually. Lesson: prefer simple, one-purpose commands in unfamiliar shells.
+
+## M-005 `MissingSectionHeaderError` from Alembic (Day 2)
+- **Symptom:** `alembic revision` crashed: file contains no section headers; the first line
+  printed as `ï»¿# A generic...`.
+- **Root cause:** I edited `alembic.ini` with PowerShell 5.1 `Set-Content -Encoding utf8`,
+  which prepends a UTF-8 **BOM** (bytes EF BB BF). Alembic reads the ini with the locale
+  codec (cp1252), so the BOM became `ï»¿` glued to the first line.
+- **Fix:** stripped BOMs from all text files; write files with
+  `New-Object System.Text.UTF8Encoding($false)` or an editor.
+- **Lesson:** `ï»¿` at the start of a line = a BOM read as cp1252. Recognise the mojibake.
+
+## M-006 `alembic revision --autogenerate` hung forever (Day 2)
+- **Symptom:** no output, killed after 2 minutes. A direct psycopg test with
+  `connect_timeout=5`: `127.0.0.1` connected in ~1 s, `localhost` in ~6 s.
+- **Root cause:** on Windows `localhost` resolves to IPv6 `::1` first. Docker published the
+  port on IPv4 `127.0.0.1` only, and the `::1` attempt stalled instead of being refused.
+  psycopg's default is to wait **indefinitely** for a connection.
+- **Fix:** URLs use `127.0.0.1`; every Postgres connection gets `connect_timeout=5`.
+- **Lesson:** a hang is a missing timeout. Bisect by measuring each hypothesis with a timeout
+  rather than waiting. "Works but slow" (6 s) was the clue that a fallback was happening.
+
+## M-008 A helper script pointed at the dev database instead of the test database (Day 2)
+- **Symptom:** when I moved my ad-hoc race script into `backend/scripts/`, its new guard
+  ("only run against a DB ending in `_test`") refused to start: the engine was on `medops`.
+- **Root cause:** settings and the SQLAlchemy engine are created **at import time**. The script
+  imported `tests.test_concurrency`, which imports `app.core.database` *before*
+  `tests.conftest` (the module that copies `MEDOPS_TEST_DATABASE_URL` into
+  `MEDOPS_DATABASE_URL`) is imported. So the engine was built from the default dev URL.
+  The earlier ad-hoc runs had therefore run `DROP SCHEMA public CASCADE` on the **dev**
+  database. Impact: none — at that moment the dev DB held only empty tables (it was
+  migrated and seeded afterwards), and the results were re-run on `medops_test` and matched
+  exactly (1/15, 5/15, 1/15).
+- **Fix:** the script sets `MEDOPS_DATABASE_URL` itself before any app import. The pytest
+  guard now checks `engine.url.database` (what we're actually connected to), not the URL
+  string we meant to configure. (pytest itself was safe: it imports `conftest.py` before test
+  modules.)
+- **Lessons:** (1) import-time side effects (global engine) make import order matter — a reason
+  many codebases use an app factory / lazy engine; (2) destructive operations must verify the
+  real target, not the intended one; (3) the guard paid for itself the first time it ran.
+
+## M-007 (not a bug — a verification habit) Would the race test catch the bug? (Day 2)
+- The concurrency tests passed first time, which proves nothing on its own. Dropping the
+  patient constraint and re-running showed 5/5 bookings succeeding in 15/15 trials — so the
+  test *does* detect the race, and the constraint is what fixes it.
+- **Lesson:** for every safety mechanism, run a negative control at least once.

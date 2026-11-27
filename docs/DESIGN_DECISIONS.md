@@ -15,7 +15,9 @@ Format: context → decision → consequences → revisit when.
 - **Decision:** write DB-portable SQLAlchemy; tests use in-memory SQLite with `StaticPool`.
 - **Consequences:** + tests need zero infrastructure, run in ~25 s.
   − SQLite ignores `SELECT ... FOR UPDATE` and has weaker typing; concurrency is not truly tested.
-- **Revisit:** M2 runs the same suite against Postgres in CI (service container).
+- **Update (M2):** PostgreSQL is now the default dev DB. SQLite remains for the fast default
+  test run and no-Docker setups. The suite runs on both; 4 PostgreSQL-only tests are skipped on
+  SQLite. CI runs both jobs.
 
 ## DD-003 UTC-everywhere with a custom `UTCDateTime` column type
 - **Decision:** API accepts only timezone-aware datetimes (`AwareDatetime`), stores naive UTC,
@@ -34,6 +36,32 @@ Format: context → decision → consequences → revisit when.
   with a version column. (d) Distributed lock in Redis — unnecessary with one DB.
 - **Note:** the patient-side double-booking check is *not* covered by the provider lock (two
   different providers, same patient, concurrently). The exclusion constraint approach covers both.
+- **Update (M2) — implemented both layers, and measured why:** exclusion constraints on
+  provider *and* patient (migration `b7e2c91d4a10`); `IntegrityError` with an `ex_appointments_*`
+  constraint name → `ConflictError` (409). Negative control, 15 trials × 5 threads: patient
+  constraint dropped → 5/5 bookings succeeded every trial; present → exactly 1. Provider
+  constraint dropped (lock only) → exactly 1. So the lock is sufficient for the provider side,
+  the constraint is *necessary* for the patient side, and both stay for defence in depth.
+
+## DD-012 Schema owned by Alembic, never by the running app
+- **Decision:** no `create_all` at startup; `alembic upgrade head` is an explicit step.
+  `/health` exposes the current revision.
+- **Why:** with several app instances, startup DDL races; schema changes need review,
+  ordering and rollback; production DB users shouldn't need DDL rights.
+- **Guard:** a test fails if models and migrations drift (`alembic.autogenerate.compare_metadata`).
+
+## DD-013 Dashboard metrics as fixed query functions ("templates")
+- **Decision:** `analytics.service` exposes a small set of parameterised queries; no ad-hoc SQL.
+- **Why:** dashboard and (M5) analytics agent share one vetted, RBAC-checked, PHI-free surface.
+  An LLM choosing among 4 functions is far safer and more testable than an LLM writing SQL.
+- **Trade-off:** less flexible — new questions need a new function. Accepted.
+- Daily bucketing is done in Python (portable across SQLite/Postgres; bounded to 7 days).
+  At larger scale: `date_trunc` in SQL or a materialized view refreshed periodically.
+
+## DD-014 Local DB on 127.0.0.1:5433
+- 5433 avoids the natively installed PostgreSQL on 5432; binding to 127.0.0.1 keeps the dev DB
+  off the network. URLs use `127.0.0.1`, not `localhost` (IPv6 `::1` stalled — MISTAKES M-006),
+  and every connection has a 5 s `connect_timeout` so failures surface instead of hanging.
 
 ## DD-005 Half-open intervals `[start, end)`
 Back-to-back appointments (10:00–10:30, 10:30–11:00) must not conflict. Overlap test:

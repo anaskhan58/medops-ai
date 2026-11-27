@@ -1,19 +1,22 @@
-"""FastAPI application factory: wires settings, routers, error handling, events."""
+"""FastAPI application factory: wires settings, routers, error handling, events.
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+The app never creates or alters tables at runtime: the schema is owned by Alembic
+migrations (`alembic upgrade head`), applied as a separate release step.
+"""
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 import app.models  # noqa: F401  (registers all tables on Base.metadata)
 from app.core.config import get_settings
-from app.core.database import Base, engine
+from app.core.database import engine
 from app.core.deps import DbSession
 from app.core.errors import DomainError
 from app.core.events import event_bus
+from app.modules.analytics.router import router as analytics_router
 from app.modules.audit import handlers as audit_handlers
 from app.modules.audit.router import router as audit_router
 from app.modules.identity.router import auth_router, users_router
@@ -23,22 +26,13 @@ from app.modules.scheduling.router import appointments_router, providers_router
 API_PREFIX = "/api/v1"
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    if get_settings().auto_create_tables:
-        # MVP convenience; Alembic migrations replace this in Milestone 2.
-        Base.metadata.create_all(engine)
-    yield
-
-
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.app_name,
-        version="0.1.0",
+        version="0.2.0",
         description="Agentic healthcare operations platform. Synthetic data only; "
         "no diagnosis or treatment functionality.",
-        lifespan=lifespan,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -60,14 +54,24 @@ def create_app() -> FastAPI:
         patients_router,
         providers_router,
         appointments_router,
+        analytics_router,
         audit_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
 
     @app.get("/health", tags=["ops"])
-    def health(db: DbSession) -> dict[str, str]:
+    def health(db: DbSession) -> dict[str, str | None]:
         db.execute(text("SELECT 1"))
-        return {"status": "ok", "database": engine.dialect.name}
+        try:
+            revision = db.scalar(text("SELECT version_num FROM alembic_version"))
+        except DBAPIError:  # table missing -> migrations never applied
+            db.rollback()
+            revision = None
+        return {
+            "status": "ok" if revision else "degraded: run `alembic upgrade head`",
+            "database": engine.dialect.name,
+            "schema_revision": revision,
+        }
 
     return app
 

@@ -13,8 +13,12 @@ class Settings(BaseSettings):
 
     app_name: str = "MedOps AI"
     environment: str = "development"  # development | test | production
-    database_url: str = "sqlite:///./medops.db"
-    auto_create_tables: bool = True
+    # Default = the docker-compose Postgres (local-only dev credentials).
+    # 127.0.0.1, not "localhost": on Windows "localhost" tries IPv6 ::1 first, which
+    # stalls because the container is published on IPv4 only (learning/MISTAKES.md M-006).
+    # SQLite also works: MEDOPS_DATABASE_URL=sqlite:///./medops.db
+    database_url: str = "postgresql+psycopg://medops:medops@127.0.0.1:5433/medops"
+    db_connect_timeout_seconds: int = 5
 
     jwt_secret: str = DEV_SECRET
     jwt_algorithm: str = "HS256"

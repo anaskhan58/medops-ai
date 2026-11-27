@@ -20,12 +20,51 @@ local copy. I chose integrity now over hypothetical independence.
 ## SQLite in tests
 > "Your tests use SQLite but production is Postgres. Aren't they lying?"
 
-Partially — and I document exactly where: row locks and exclusion constraints aren't
-exercised. Business rules, validation, RBAC and API contracts are DB-independent and are
-covered. M2 runs the same suite against a Postgres service container in CI, and adds a
-concurrency test that only makes sense there.
+Not any more for the parts that matter: since M2 the full suite (48 tests) runs on PostgreSQL,
+including migrations, exclusion constraints and concurrency tests. SQLite is kept only as the
+fast default; the 4 Postgres-only tests are skipped there with an explicit reason.
 
-## Row lock vs exclusion constraint
+## Exclusion constraints + row lock (M2 — now implemented and measured)
+> "If you have the constraint, why keep the lock and the service check?"
+
+The constraint is the guarantee; the service check gives the user a clear message in the
+common, non-racing case, and the lock keeps same-provider races from even reaching the
+constraint (fewer aborted transactions). I measured each layer: lock alone held the provider
+race 15/15; without the patient constraint, 5 concurrent bookings all succeeded 15/15.
+
+> "Isn't catching IntegrityError and returning 409 hiding errors?"
+
+Only for the two named overlap constraints — I read the constraint name from the driver
+diagnostics and re-raise anything else, so an FK or NOT NULL violation still surfaces as a 500.
+
+> "Exclusion constraints tie you to PostgreSQL."
+
+Yes, deliberately. The migration is dialect-guarded so SQLite still works for quick tests, but
+production correctness relies on Postgres. Portability isn't worth giving up a database-level
+invariant in a healthcare scheduling system.
+
+## Alembic / migrations
+> "Why not let the app create tables on startup? It's simpler."
+
+It can't alter existing tables, gives no history or rollback, and with several instances the
+startup DDL races. Migrations are a reviewed, ordered release step; a test fails if the models
+and migrations ever disagree.
+
+## SQLite AND Postgres in tests
+> "Two databases double your maintenance."
+
+The default run on SQLite takes ~37 s with no Docker — good for the inner loop. The Postgres run
+is the source of truth and runs in CI. Only 4 tests are Postgres-specific and are skipped
+explicitly with a reason. If divergence ever costs more than it saves, I'd drop SQLite.
+
+## Dashboard queries
+> "Why not let users (or an LLM) write SQL for analytics?"
+
+Free-form SQL from an LLM is a data-exfiltration and correctness risk. Fixed, parameterised
+functions are testable, PHI-free and RBAC-checked. The cost is flexibility — a new question
+needs a new function, which I accept for an MVP in healthcare.
+
+## Row lock vs exclusion constraint (original M1 answer)
 > "Why lock the provider row instead of a DB constraint?"
 
 The lock is portable and readable; the exclusion constraint is stronger (it also catches

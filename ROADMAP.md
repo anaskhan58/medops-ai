@@ -16,7 +16,7 @@ completes the first true end-to-end path. AI features (M4–M6) plug into the sa
 | # | Day | Milestone | Key deliverables | Exit criteria |
 |---|---|---|---|---|
 | 1 | 1 | **Backend foundation** ✅ | Auth/JWT/RBAC, patients, providers, appointments (conflict detection, FSM, availability), event bus + audit, LLM provider interface, seed data, 36 tests, CI file | `pytest` green, live HTTP smoke test |
-| 2 | 2 | **Postgres + infra** | docker-compose (Postgres 16 + pgvector), Alembic migrations, psycopg driver, tests run against Postgres, dashboard summary endpoint, CI green on GitHub | Same tests pass on SQLite *and* Postgres |
+| 2 | 2 | **Postgres + infra** ✅ | docker-compose (Postgres 17 + pgvector 0.8.7), Alembic (2 migrations), psycopg 3, exclusion constraints, concurrency tests + negative control, dashboard summary endpoint, CI Postgres job | 44 pass on SQLite, 48 pass on Postgres, 92% coverage. CI not yet run on GitHub (repo not pushed) |
 | 3 | 3 | **Admin dashboard** | Next.js + TS + Tailwind: login, KPI cards, patient list/search, appointment list + booking form using availability | Manual walkthrough + component/API tests |
 | 4 | 4 | **RAG admin assistant** | Synthetic policy docs, chunker, embeddings in pgvector, top-k retrieval, cited answers, refusal guardrail for clinical questions, eval set | Retrieval eval (hit@k) on synthetic Q/A set, guardrail tests |
 | 5 | 5 | **Multi-agent orchestration** | LangGraph supervisor → scheduling agent (tools: availability/book with human confirmation), knowledge agent (RAG), analytics agent (NL → whitelisted query templates) | Deterministic agent tests with mock LLM; optional Ollama run |
@@ -28,8 +28,8 @@ Real EHR integration (FHIR/HL7), real PHI, clinical decision support, multi-tena
 microservices, Kubernetes. Each is listed under *future work* in PROJECT_MASTERY.md.
 
 ## Known blockers / environment notes
-- Docker Desktop is installed but its daemon was not running on Day 1 → Postgres work in M2
-  needs Docker started (or credentials for the native PostgreSQL 18 service, which we will not
-  guess).
+- Docker Desktop must be running for the default database (`docker compose up -d db`). The
+  container is published on host port **5433** so it never collides with the natively
+  installed PostgreSQL 18 service (whose credentials we do not use).
 - Redis is not installed. It will only be added if a milestone needs it (background job queue,
   rate limiting across instances); until then in-process / DB-backed alternatives are used.

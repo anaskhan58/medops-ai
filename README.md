@@ -8,8 +8,8 @@ dashboard.
 > provide diagnosis or treatment recommendations.
 
 ## Status
-Milestone 1 of 7 complete — backend foundation. See [ROADMAP.md](ROADMAP.md) and
-[PROGRESS.md](PROGRESS.md) for what is verified.
+Milestones 1–2 of 7 complete — backend foundation on PostgreSQL. See [ROADMAP.md](ROADMAP.md)
+and [PROGRESS.md](PROGRESS.md) for what is verified.
 
 | Capability | Status |
 |---|---|
@@ -18,24 +18,36 @@ Milestone 1 of 7 complete — backend foundation. See [ROADMAP.md](ROADMAP.md) a
 | Scheduling: conflict detection, clinic-hour rules, status state machine, availability | ✅ M1 |
 | Domain event bus + audit log | ✅ M1 |
 | Pluggable LLM providers (mock / Ollama) | ✅ M1 (interface only; no agent uses it yet) |
-| PostgreSQL + pgvector, Alembic, Docker Compose | ⏳ M2 |
+| PostgreSQL 17 + pgvector via Docker Compose, Alembic migrations | ✅ M2 |
+| DB-level double-booking guard (exclusion constraints), race-condition tests | ✅ M2 |
+| Dashboard summary API (counts, no-show / cancellation rates, utilization) | ✅ M2 |
+| CI: SQLite job + PostgreSQL service-container job | ✅ M2 (file written; not yet run on GitHub) |
 | Next.js admin dashboard | ⏳ M3 |
 | RAG administrative assistant | ⏳ M4 |
 | LangGraph multi-agent orchestration | ⏳ M5 |
 | Document intelligence + workflow automation | ⏳ M6 |
 
-## Quick start (backend)
-Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/).
+## Quick start
+Requirements: Python 3.12, [uv](https://docs.astral.sh/uv/), Docker Desktop.
 
 ```powershell
+docker compose up -d db                # PostgreSQL 17 + pgvector on 127.0.0.1:5433
 cd backend
 uv sync
+uv run alembic upgrade head            # create / update the schema
 uv run python -m app.seed --reset      # synthetic users, providers, patients, appointments
-uv run uvicorn app.main:app --reload   # http://localhost:8000/docs
+uv run uvicorn app.main:app --reload   # http://127.0.0.1:8000/docs
 ```
 Demo accounts and their password are listed in `backend/.env.example`.
+No Docker? Set `MEDOPS_DATABASE_URL=sqlite:///./medops.db` and run the same commands
+(exclusion constraints are PostgreSQL-only).
 
-Run tests: `uv run pytest`
+Tests:
+```powershell
+uv run pytest                                   # fast, in-memory SQLite
+$env:MEDOPS_TEST_DATABASE_URL = "postgresql+psycopg://medops:medops@127.0.0.1:5433/medops_test"
+uv run pytest --cov=app                         # full suite incl. concurrency tests
+```
 
 > Windows note: if the repo sits under a very long path, compiled packages fail to load
 > (MAX_PATH). Set `$env:UV_PROJECT_ENVIRONMENT = "$HOME\.venvs\medops-ai"` first. See
